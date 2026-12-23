@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b181d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="description" content="Alsalahy TV — البث المباشر ومكتبة الأفلام والمسلسلات والمصارعة على جميع الأجهزة">
+<title>Alsalahy TV</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand"><span class="brandmark">A<span></span></span><div><b>Alsalahy</b><small>TV</small></div></div>
+    <nav id="nav" aria-label="القائمة الرئيسية">
+      <button class="nav active focusable" data-page="home"><i>⌂</i><span>الرئيسية</span></button>
+      <button class="nav focusable" data-page="live"><i>◉</i><span>البث المباشر</span></button>
+      <button class="nav focusable" data-page="movies"><i>▣</i><span>مكتبة الأفلام</span></button>
+      <button class="nav focusable" data-page="series"><i>▤</i><span>مكتبة المسلسلات</span></button>
+      <button class="nav focusable" data-page="programs"><i>◫</i><span>البرامج</span></button>
+      <button class="nav focusable" data-page="favorites"><i>♡</i><span>المفضلة</span></button>
+      <button class="nav focusable" data-page="settings"><i>⚙</i><span>الإعدادات</span></button>
+    </nav>
+    <div class="sidebar-bottom"><span class="flag"><span></span></span><div><b>العربية والعالم</b><small id="sidebar-status">جاري الاتصال</small></div></div>
+  </aside>
+  <main id="main">
+    <header>
+      <div class="breadcrumb"><span id="pageTitle">الرئيسية</span><span class="tiny-dot"></span><span id="modeLabel">بث متجدد</span></div>
+      <div class="header-actions"><button id="refresh" class="icon-button focusable" title="تحديث القوائم">↻</button><span id="clock"></span></div>
+    </header>
+    <div id="content"></div>
+  </main>
+</div>
+
+<!-- Fullscreen Web Video Player (HLS.js + MP4 VOD + Channel Zapping + Quality Switcher) -->
+<div id="playerLayer" class="player-layer hidden" role="dialog" aria-modal="true" aria-label="مشغل الفيديو">
+  <video id="webVideo" class="web-video" playsinline controls></video>
+  <div id="playerHeader" class="player-header">
+    <div class="player-meta-wrap">
+      <div id="playerTitle" class="player-title"></div>
+      <div id="playerMeta" class="player-meta"></div>
+      <div id="playerHint" class="player-hint"></div>
+    </div>
+    <div class="player-controls-top">
+      <button id="btnPrevCh" class="player-btn focusable" title="القناة السابقة">▼ السابقة</button>
+      <button id="btnNextCh" class="player-btn focusable" title="القناة التالية">▲ التالية</button>
+      <button id="btnQuality" class="player-btn focusable" title="تغيير الجودة">⚙ الجودة</button>
+      <button id="btnFull" class="player-btn focusable" title="ملء الشاشة">⛶</button>
+      <button id="btnClosePlayer" class="player-btn danger focusable" title="إغلاق">✕ إغلاق</button>
+    </div>
+  </div>
+  <div id="playerLoading" class="player-loading hidden">جاري تحميل البث...</div>
+  <div id="playerError" class="player-error hidden"></div>
+</div>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true"></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
+<script src="playlist.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
