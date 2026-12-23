@@ -742,7 +742,8 @@ function home(content){
 
 /* ==================== 5. FULLSCREEN WEB HLS + MP4 PLAYER ==================== */
 const WebPlayer=(()=>{
-  let hls=null, queue=[], qIdx=0, qualIdx=0, isVod=false, fadeTimer=null;
+  let hls=null, queue=[], qIdx=0, qualIdx=0, isVod=false, fadeTimer=null, fitMode=0, mediaRetries=0, netRetries=0;
+  const FIT_MODES=[['','⊡ عادي'],['fit-cover','⊞ ملء'],['fit-zoom','⊕ تكبير']];
   const layer=()=>$('#playerLayer'), video=()=>$('#webVideo'), header=()=>$('#playerHeader');
   const titleEl=()=>$('#playerTitle'), metaEl=()=>$('#playerMeta'), hintEl=()=>$('#playerHint');
   const loadEl=()=>$('#playerLoading'), errEl=()=>$('#playerError');
@@ -750,10 +751,19 @@ const WebPlayer=(()=>{
   function showHeader(){
     header().classList.remove('faded');
     clearTimeout(fadeTimer);
-    fadeTimer=setTimeout(()=>header().classList.add('faded'),4200);
+    fadeTimer=setTimeout(()=>header().classList.add('faded'),4000);
   }
-  function destroyHls(){if(hls){try{hls.destroy();}catch(_){}hls=null;}}
+  function destroyHls(){if(hls){try{hls.stopLoad();hls.detachMedia();hls.destroy();}catch(_){}hls=null;}}
   function isOpen(){return !layer().classList.contains('hidden');}
+
+  function applyFit(){
+    const v=video();
+    v.classList.remove('fit-cover','fit-zoom');
+    const [cls,label]=FIT_MODES[fitMode];
+    if(cls)v.classList.add(cls);
+    const btn=$('#btnZoom');if(btn)btn.textContent=label;
+  }
+  function cycleFit(){fitMode=(fitMode+1)%FIT_MODES.length;applyFit();showHeader();}
 
   function updateOverlay(){
     const item=queue[qIdx];if(!item)return;
@@ -763,8 +773,8 @@ const WebPlayer=(()=>{
     const qCnt=item.urls.length>1?` (${qualIdx+1}/${item.urls.length})`:'';
     metaEl().textContent=[item.category,`الجودة: ${ql}${qCnt}`].filter(Boolean).join(' • ');
     hintEl().textContent=isVod
-      ?'◀▶ تقديم/ترجيع • Space تشغيل/إيقاف • Esc إغلاق'
-      :`${queue.length>1?'▲▼ تغيير القناة • ':''}${item.urls.length>1?'◀▶ تغيير الجودة • ':''}Esc إغلاق`;
+      ?'◀▶ تقديم/ترجيع • نقرتان: ملء الشاشة • Esc إغلاق'
+      :`${queue.length>1?'▲▼ تغيير القناة • ':''}${item.urls.length>1?'◀▶ تغيير الجودة • ':''}نقرتان: ملء الشاشة`;
     $('#btnPrevCh').classList.toggle('hidden',isVod||queue.length<=1);
     $('#btnNextCh').classList.toggle('hidden',isVod||queue.length<=1);
     $('#btnQuality').classList.toggle('hidden',item.urls.length<=1);
@@ -774,6 +784,7 @@ const WebPlayer=(()=>{
     const item=queue[qIdx];if(!item)return;
     if(qualIdx<0||qualIdx>=item.urls.length)qualIdx=0;
     const url=item.urls[qualIdx];
+    mediaRetries=0;netRetries=0;
     destroyHls();
     errEl().classList.add('hidden');
     loadEl().classList.remove('hidden');
@@ -784,17 +795,36 @@ const WebPlayer=(()=>{
     v.pause();
     const isHls=/\.m3u8(\?|$)/i.test(url);
     if(isHls&&window.Hls&&window.Hls.isSupported()){
-      hls=new window.Hls({enableWorker:true,lowLatencyMode:false});
+      hls=new window.Hls({
+        enableWorker:true,
+        lowLatencyMode:!isVod,
+        startLevel:-1,
+        capLevelToPlayerSize:true,
+        maxBufferLength:18,
+        maxMaxBufferLength:36,
+        backBufferLength:12,
+        manifestLoadingMaxRetry:3,
+        manifestLoadingRetryDelay:500,
+        levelLoadingMaxRetry:3,
+        levelLoadingRetryDelay:500,
+        fragLoadingMaxRetry:4,
+        fragLoadingRetryDelay:500
+      });
       hls.loadSource(url);
       hls.attachMedia(v);
       hls.on(window.Hls.Events.MANIFEST_PARSED,()=>{loadEl().classList.add('hidden');v.play().catch(()=>{});});
       hls.on(window.Hls.Events.ERROR,(_,data)=>{
-        if(data.fatal){
-          if(!tryNextQuality()){
-            loadEl().classList.add('hidden');
-            errEl().textContent='تعذر تشغيل هذا البث في المتصفح (قد يكون متوقفًا أو يمنع CORS). جرّب جودة أخرى أو قناة أخرى.';
-            errEl().classList.remove('hidden');
-          }
+        if(!data.fatal)return;
+        if(data.type===window.Hls.ErrorTypes.MEDIA_ERROR&&mediaRetries<2){
+          mediaRetries++;hls.recoverMediaError();return;
+        }
+        if(data.type===window.Hls.ErrorTypes.NETWORK_ERROR&&netRetries<2){
+          netRetries++;hls.startLoad();return;
+        }
+        if(!tryNextQuality()){
+          loadEl().classList.add('hidden');
+          errEl().textContent='تعذر تشغيل هذا البث في المتصفح (قد يكون متوقفًا أو يمنع CORS). جرّب جودة أخرى أو قناة أخرى.';
+          errEl().classList.remove('hidden');
         }
       });
     }else{
@@ -811,6 +841,7 @@ const WebPlayer=(()=>{
 
   function open(list,index=0,quality=0,vod=false){
     queue=list;qIdx=index;qualIdx=quality;isVod=vod;
+    fitMode=0;applyFit();
     layer().classList.remove('hidden');
     playCurrent();
     $('#btnClosePlayer').focus();
@@ -820,7 +851,10 @@ const WebPlayer=(()=>{
     const v=video();v.pause();v.removeAttribute('src');v.load();
     layer().classList.add('hidden');
     clearTimeout(fadeTimer);
-    if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+    try{screen.orientation?.unlock?.();}catch(_){}
+    if(document.fullscreenElement||document.webkitFullscreenElement){
+      (document.exitFullscreen||document.webkitExitFullscreen)?.call(document)?.catch?.(()=>{});
+    }
     if(state.lastPlayedId)document.querySelector('[data-channel="'+state.lastPlayedId+'"]')?.focus();
   }
   function stepChannel(delta){
@@ -834,14 +868,32 @@ const WebPlayer=(()=>{
     playCurrent();
   }
   function toggleFull(){
-    if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-    else layer().requestFullscreen?.().catch(()=>{});
+    const v=video(), l=layer();
+    const fsEl=document.fullscreenElement||document.webkitFullscreenElement;
+    if(fsEl){
+      try{screen.orientation?.unlock?.();}catch(_){}
+      (document.exitFullscreen||document.webkitExitFullscreen)?.call(document)?.catch?.(()=>{});
+      return;
+    }
+    if(l.requestFullscreen){
+      l.requestFullscreen({navigationUI:'hide'}).then(()=>{
+        try{screen.orientation?.lock?.('landscape').catch?.(()=>{});}catch(_){}
+      }).catch(()=>{
+        if(v.webkitEnterFullscreen)try{v.webkitEnterFullscreen();}catch(_){}
+      });
+    }else if(l.webkitRequestFullscreen){
+      try{l.webkitRequestFullscreen();}catch(_){}
+    }else if(v.webkitEnterFullscreen){
+      // iOS Safari native fullscreen support
+      try{v.webkitEnterFullscreen();}catch(_){}
+    }
   }
 
-  // Bind controls once DOM is ready
   function init(){
     const v=video();
+    let lastTap=0;
     v.addEventListener('playing',()=>loadEl().classList.add('hidden'));
+    v.addEventListener('canplay',()=>loadEl().classList.add('hidden'));
     v.addEventListener('waiting',()=>loadEl().classList.remove('hidden'));
     v.addEventListener('error',()=>{
       if(!isOpen())return;
@@ -851,12 +903,19 @@ const WebPlayer=(()=>{
         errEl().classList.remove('hidden');
       }
     });
+    v.addEventListener('dblclick',toggleFull);
+    v.addEventListener('touchend',ev=>{
+      const now=Date.now();
+      if(now-lastTap<300){ev.preventDefault();toggleFull();}
+      lastTap=now;
+    },{passive:false});
     layer().addEventListener('mousemove',showHeader);
     layer().addEventListener('touchstart',showHeader,{passive:true});
     $('#btnClosePlayer').addEventListener('click',close);
     $('#btnPrevCh').addEventListener('click',()=>stepChannel(-1));
     $('#btnNextCh').addEventListener('click',()=>stepChannel(1));
     $('#btnQuality').addEventListener('click',()=>stepQuality(1));
+    $('#btnZoom').addEventListener('click',cycleFit);
     $('#btnFull').addEventListener('click',toggleFull);
   }
   return {open,close,isOpen,stepChannel,stepQuality,showHeader,init};

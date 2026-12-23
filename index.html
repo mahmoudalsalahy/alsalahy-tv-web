@@ -8,6 +8,9 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="Alsalahy TV — البث المباشر ومكتبة الأفلام والمسلسلات والمصارعة على جميع الأجهزة">
 <title>Alsalahy TV</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="preconnect" href="https://iptv-org.github.io" crossorigin>
+<link rel="preconnect" href="https://archive.org" crossorigin>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -38,7 +41,7 @@
 
 <!-- Fullscreen Web Video Player (HLS.js + MP4 VOD + Channel Zapping + Quality Switcher) -->
 <div id="playerLayer" class="player-layer hidden" role="dialog" aria-modal="true" aria-label="مشغل الفيديو">
-  <video id="webVideo" class="web-video" playsinline controls></video>
+  <video id="webVideo" class="web-video" playsinline webkit-playsinline x5-playsinline preload="auto" controls></video>
   <div id="playerHeader" class="player-header">
     <div class="player-meta-wrap">
       <div id="playerTitle" class="player-title"></div>
@@ -49,6 +52,7 @@
       <button id="btnPrevCh" class="player-btn focusable" title="القناة السابقة">▼ السابقة</button>
       <button id="btnNextCh" class="player-btn focusable" title="القناة التالية">▲ التالية</button>
       <button id="btnQuality" class="player-btn focusable" title="تغيير الجودة">⚙ الجودة</button>
+      <button id="btnZoom" class="player-btn focusable" title="تكبير / ملء الشاشة">⊡ عادي</button>
       <button id="btnFull" class="player-btn focusable" title="ملء الشاشة">⛶</button>
       <button id="btnClosePlayer" class="player-btn danger focusable" title="إغلاق">✕ إغلاق</button>
     </div>
