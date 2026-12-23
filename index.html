@@ -50,6 +50,8 @@
     <div class="player-controls-top">
       <button id="btnPrevCh" class="player-btn focusable" title="القناة السابقة">▼ السابقة</button>
       <button id="btnNextCh" class="player-btn focusable" title="القناة التالية">▲ التالية</button>
+      <button id="btnEngine" class="player-btn focusable" title="تغيير محرك التشغيل">🎬 تلقائي</button>
+      <button id="btnReload" class="player-btn focusable" title="إنعاش البث">↻ إنعاش</button>
       <button id="btnQuality" class="player-btn focusable" title="تغيير الجودة">⚙ الجودة</button>
       <button id="btnZoom" class="player-btn focusable" title="تكبير / ملء الشاشة">⊡ عادي</button>
       <button id="btnFull" class="player-btn focusable" title="ملء الشاشة">⛶</button>
@@ -62,7 +64,8 @@
 
 <div id="modal" class="modal hidden" role="dialog" aria-modal="true"></div>
 <div id="toast" class="toast" role="status"></div>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
+<script src="vendor/hls.min.js" defer></script>
+<script src="vendor/mpegts.min.js" defer></script>
 <script src="playlist.js"></script>
 <script src="app.js"></script>
 </body>

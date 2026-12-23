@@ -131,6 +131,7 @@ const state={
   sources:read('sources',[]),
   tmdbKey:read('tmdbKey',''),
   tmdbCache:{},
+  playerEngine:read('playerEngine','auto'),
   cache:{},
   channels:[],
   seriesList:[],
@@ -663,9 +664,18 @@ function home(content){
   if(vodS.length)content.append(section('المسلسلات والعروض عند الطلب (VOD)',vodS.length+'+ مسلسل'),grid(vodS.slice(0,5),{posterMode:true}),button('دخول مكتبة المسلسلات','secondary',()=>go('series')));
 }
 
-/* ==================== 5. FULLSCREEN WEB HLS + MP4 PLAYER ==================== */
+/* ==================== 5. MULTI-ENGINE TURBO WEB PLAYER (HLS.js + MPEG-TS + HTML5 Native) ==================== */
+const PLAYER_ENGINES=[
+  ['auto','⚡ تلقائي ذكي (موصى به)'],
+  ['hls','🚀 HLS Turbo (سريع بدون تقطيع)'],
+  ['mpegts','📡 MPEG-TS (لقنوات TS و Xtream)'],
+  ['native','📱 HTML5 مباشر (خفيف)']
+];
+
 const WebPlayer=(()=>{
-  let hls=null, queue=[], qIdx=0, qualIdx=0, isVod=false, fadeTimer=null, fitMode=0, mediaRetries=0, netRetries=0, muxRetries=0;
+  let hls=null, mpegtsPlayer=null, queue=[], qIdx=0, qualIdx=0, hlsLevel=-1, isVod=false;
+  let fadeTimer=null, stallTimer=null, lastTime=0, stallHits=0, fitMode=0, mediaRetries=0, netRetries=0, muxRetries=0;
+  let activeEngine='auto';
   const FIT_MODES=[['','⊡ عادي'],['fit-cover','⊞ ملء'],['fit-zoom','⊕ تكبير']];
   const layer=()=>$('#playerLayer'), video=()=>$('#webVideo'), header=()=>$('#playerHeader');
   const titleEl=()=>$('#playerTitle'), metaEl=()=>$('#playerMeta'), hintEl=()=>$('#playerHint');
@@ -674,9 +684,34 @@ const WebPlayer=(()=>{
   function showHeader(){
     header().classList.remove('faded');
     clearTimeout(fadeTimer);
-    fadeTimer=setTimeout(()=>header().classList.add('faded'),4000);
+    fadeTimer=setTimeout(()=>header().classList.add('faded'),4200);
   }
-  function destroyHls(){if(hls){try{hls.stopLoad();hls.detachMedia();hls.destroy();}catch(_){}hls=null;}}
+  function stopWatchdog(){clearInterval(stallTimer);stallTimer=null;stallHits=0;lastTime=0;}
+  function startWatchdog(){
+    stopWatchdog();
+    const v=video();
+    stallTimer=setInterval(()=>{
+      if(!isOpen()||v.paused||v.ended)return;
+      if(Math.abs(v.currentTime-lastTime)<0.08){
+        stallHits++;
+        if(stallHits===2){
+          try{if(v.buffered.length&&v.currentTime<v.buffered.end(v.buffered.length-1)-0.3)v.currentTime+=0.25;}catch(_){}
+        }else if(stallHits>=4){
+          stallHits=0;
+          if(hls){try{hls.startLoad();}catch(_){}}
+          else if(mpegtsPlayer){playCurrent();}
+        }
+      }else{
+        stallHits=0;
+        lastTime=v.currentTime;
+      }
+    },2000);
+  }
+  function destroyEngines(){
+    stopWatchdog();
+    if(hls){try{hls.stopLoad();hls.detachMedia();hls.destroy();}catch(_){}hls=null;}
+    if(mpegtsPlayer){try{mpegtsPlayer.pause();mpegtsPlayer.unload();mpegtsPlayer.detachMediaElement();mpegtsPlayer.destroy();}catch(_){}mpegtsPlayer=null;}
+  }
   function isOpen(){return !layer().classList.contains('hidden');}
 
   function applyFit(){
@@ -688,67 +723,122 @@ const WebPlayer=(()=>{
   }
   function cycleFit(){fitMode=(fitMode+1)%FIT_MODES.length;applyFit();showHeader();}
 
+  function engineShortLabel(eng){
+    if(eng==='hls')return '🚀 HLS Turbo';
+    if(eng==='mpegts')return '📡 MPEG-TS';
+    if(eng==='native')return '📱 مباشر';
+    return '⚡ تلقائي';
+  }
+
+  function resolveEngine(url){
+    const pref=state.playerEngine||'auto';
+    if(pref!=='auto')return pref;
+    if(/\.(ts|flv)(\?|$)/i.test(url))return (window.mpegts&&window.mpegts.isSupported())?'mpegts':'native';
+    if(/\.(mp4|mkv|webm|mov)(\?|$)/i.test(url))return 'native';
+    if(window.Hls&&window.Hls.isSupported())return 'hls';
+    return 'native';
+  }
+
   function updateOverlay(){
     const item=queue[qIdx];if(!item)return;
     const num=queue.length>1?`${String(qIdx+1).padStart(3,'0')} • `:'';
     titleEl().textContent=num+item.title;
-    const ql=item.qualities?.[qualIdx]||'تلقائي';
+    let ql=item.qualities?.[qualIdx]||'تلقائي';
+    if(hls&&hls.levels&&hls.levels.length>1){
+      ql=hlsLevel===-1?'تلقائي (ABR)':(hls.levels[hlsLevel]?.height?`${hls.levels[hlsLevel].height}p`:`مستوى ${hlsLevel+1}`);
+    }
     const qCnt=item.urls.length>1?` (${qualIdx+1}/${item.urls.length})`:'';
-    metaEl().textContent=[item.category,`الجودة: ${ql}${qCnt}`].filter(Boolean).join(' • ');
+    metaEl().textContent=[item.category,`المحرك: ${engineShortLabel(activeEngine)}`,`الجودة: ${ql}${qCnt}`].filter(Boolean).join(' • ');
     hintEl().textContent=isVod
       ?'◀▶ تقديم/ترجيع • نقرتان: ملء الشاشة • Esc إغلاق'
-      :`${queue.length>1?'▲▼ تغيير القناة • ':''}${item.urls.length>1?'◀▶ تغيير الجودة • ':''}نقرتان: ملء الشاشة`;
+      :`${queue.length>1?'▲▼ تغيير القناة • ':''}◀▶ تغيير الجودة • نقرتان: ملء الشاشة`;
     $('#btnPrevCh').classList.toggle('hidden',isVod||queue.length<=1);
     $('#btnNextCh').classList.toggle('hidden',isVod||queue.length<=1);
-    $('#btnQuality').classList.toggle('hidden',item.urls.length<=1);
+    const hasQual=(item.urls.length>1)||(hls&&hls.levels&&hls.levels.length>1);
+    $('#btnQuality').classList.toggle('hidden',!hasQual);
+    const engBtn=$('#btnEngine');if(engBtn)engBtn.textContent=engineShortLabel(state.playerEngine||'auto');
   }
 
   function playCurrent(){
     const item=queue[qIdx];if(!item)return;
     if(qualIdx<0||qualIdx>=item.urls.length)qualIdx=0;
     const url=item.urls[qualIdx];
-    mediaRetries=0;netRetries=0;
-    destroyHls();
+    mediaRetries=0;netRetries=0;muxRetries=0;hlsLevel=-1;
+    destroyEngines();
     errEl().classList.add('hidden');
     loadEl().classList.remove('hidden');
-    updateOverlay();
-    showHeader();
 
     const v=video();
     v.pause();
-    const isHls=/\.m3u8(\?|$)/i.test(url);
-    if(isHls&&window.Hls&&window.Hls.isSupported()){
+    v.removeAttribute('src');
+    try{v.load();}catch(_){}
+
+    activeEngine=resolveEngine(url);
+    updateOverlay();
+    showHeader();
+
+    if(activeEngine==='mpegts'&&window.mpegts&&window.mpegts.isSupported()){
+      try{
+        const isFlv=/\.flv(\?|$)/i.test(url);
+        mpegtsPlayer=window.mpegts.createPlayer({type:isFlv?'flv':'mpegts',isLive:!isVod,url},{
+          enableWorker:true,
+          enableStashBuffer:true,
+          stashInitialSize:256,
+          autoCleanupSourceBuffer:true,
+          autoCleanupMaxBackwardDuration:20,
+          autoCleanupMinBackwardDuration:10,
+          liveBufferLatencyChasing:!isVod,
+          liveBufferLatencyMaxLatency:4.5,
+          liveBufferLatencyMinRemain:1.2
+        });
+        mpegtsPlayer.attachMediaElement(v);
+        mpegtsPlayer.load();
+        mpegtsPlayer.play().catch(()=>{});
+        mpegtsPlayer.on(window.mpegts.Events.ERROR,()=>{
+          if(netRetries<2){netRetries++;setTimeout(()=>playCurrent(),700);return;}
+          if(!tryNextQuality()){
+            loadEl().classList.add('hidden');
+            errEl().textContent='تعذر تشغيل البث عبر MPEG-TS. جرّب تبديل المحرك من الأعلى أو جودة أخرى.';
+            errEl().classList.remove('hidden');
+          }
+        });
+        startWatchdog();
+        return;
+      }catch(_){activeEngine='native';}
+    }
+
+    if(activeEngine==='hls'&&window.Hls&&window.Hls.isSupported()){
       hls=new window.Hls({
         enableWorker:true,
         lowLatencyMode:!isVod,
         startLevel:-1,
+        startFragPrefetch:true,
+        testBandwidth:false,
+        abrEwmaDefaultEstimate:2500000,
         capLevelToPlayerSize:true,
-        maxBufferLength:30,
-        maxMaxBufferLength:60,
-        backBufferLength:30,
+        maxBufferLength:24,
+        maxMaxBufferLength:45,
+        backBufferLength:15,
+        maxBufferHole:0.8,
+        nudgeOffset:0.2,
+        nudgeMaxRetry:10,
+        highBufferWatchdogPeriod:2,
+        liveSyncDurationCount:3,
+        liveMaxLatencyDurationCount:8,
         maxBufferSize:60*1000*1000,
-        maxMaxBufferSize:120*1000*1000,
-        manifestLoadingMaxRetry:5,
+        manifestLoadingMaxRetry:4,
         manifestLoadingRetryDelay:300,
-        manifestLoadingMaxRetryTimeout:15000,
-        levelLoadingMaxRetry:5,
+        levelLoadingMaxRetry:4,
         levelLoadingRetryDelay:300,
-        levelLoadingMaxRetryTimeout:15000,
         fragLoadingMaxRetry:6,
         fragLoadingRetryDelay:300,
-        fragLoadingMaxRetryTimeout:20000,
-        fragLoadingLoopThreshold:3,
         appendErrorMaxRetry:5,
-        appendErrorMaxRetryTimeout:10000,
         enableSoftwareAES:true,
         forceKeyFrameOnDiscontinuity:true,
-        abrEwmaFastLive:3.0,
-        abrEwmaSlowLive:9.0,
-        abrEwmaFastVoD:3.0,
-        abrEwmaSlowVoD:9.0,
-        abrBandWidthFactor:0.95,
+        abrEwmaFastLive:2.5,
+        abrEwmaSlowLive:7.5,
+        abrBandWidthFactor:0.9,
         abrBandWidthUpFactor:0.7,
-        maxFragLookUpTolerance:0.25,
         enableDateRange:false,
         enableCEA708Captions:false,
         enableIMSC1:false,
@@ -756,7 +846,13 @@ const WebPlayer=(()=>{
       });
       hls.loadSource(url);
       hls.attachMedia(v);
-      hls.on(window.Hls.Events.MANIFEST_PARSED,()=>{loadEl().classList.add('hidden');v.play().catch(()=>{});});
+      hls.on(window.Hls.Events.MANIFEST_PARSED,()=>{
+        loadEl().classList.add('hidden');
+        updateOverlay();
+        v.play().catch(()=>{});
+        startWatchdog();
+      });
+      hls.on(window.Hls.Events.LEVEL_SWITCHED,()=>updateOverlay());
       hls.on(window.Hls.Events.ERROR,(_,data)=>{
         if(!data.fatal)return;
         if(data.type===window.Hls.ErrorTypes.MEDIA_ERROR&&mediaRetries<3){
@@ -768,16 +864,16 @@ const WebPlayer=(()=>{
         if(data.type===window.Hls.ErrorTypes.MUX_ERROR&&muxRetries<2){
           muxRetries++;hls.recoverMediaError();return;
         }
-        // Try next quality/URL before giving up
         if(!tryNextQuality()){
           loadEl().classList.add('hidden');
-          errEl().textContent='تعذر تشغيل هذا البث في المتصفح (قد يكون متوقفًا أو يمنع CORS). جرّب جودة أخرى أو قناة أخرى.';
+          errEl().textContent='تعذر تشغيل هذا البث في المتصفح (قد يكون متوقفًا أو يمنع CORS). جرّب تبديل المحرك أو فتحه في VLC.';
           errEl().classList.remove('hidden');
         }
       });
     }else{
       v.src=url;
       v.play().catch(()=>{});
+      startWatchdog();
     }
   }
 
@@ -795,8 +891,8 @@ const WebPlayer=(()=>{
     $('#btnClosePlayer').focus();
   }
   function close(){
-    destroyHls();
-    const v=video();v.pause();v.removeAttribute('src');v.load();
+    destroyEngines();
+    const v=video();v.pause();v.removeAttribute('src');try{v.load();}catch(_){}
     layer().classList.add('hidden');
     clearTimeout(fadeTimer);
     try{screen.orientation?.unlock?.();}catch(_){}
@@ -808,13 +904,36 @@ const WebPlayer=(()=>{
   function stepChannel(delta){
     if(isVod||queue.length<=1)return;
     qIdx=(qIdx+delta+queue.length)%queue.length;
-    qualIdx=0;playCurrent();
+    qualIdx=0;
+    const item=queue[qIdx];
+    if(item)state.lastPlayedId=item.id;
+    playCurrent();
   }
   function stepQuality(delta){
-    const item=queue[qIdx];if(!item||item.urls.length<=1){showHeader();return;}
+    const item=queue[qIdx];if(!item){showHeader();return;}
+    if(hls&&hls.levels&&hls.levels.length>1){
+      const total=hls.levels.length+1;
+      const nextPos=(hlsLevel+1+delta+total)%total;
+      hlsLevel=nextPos-1;
+      hls.currentLevel=hlsLevel;
+      updateOverlay();
+      toast(hlsLevel===-1?'الجودة: تلقائي (ABR)':`الجودة: ${hls.levels[hlsLevel]?.height||''}p`);
+      showHeader();
+      return;
+    }
+    if(item.urls.length<=1){showHeader();return;}
     qualIdx=(qualIdx+delta+item.urls.length)%item.urls.length;
     playCurrent();
   }
+  function cycleEngine(){
+    const idx=PLAYER_ENGINES.findIndex(e=>e[0]===(state.playerEngine||'auto'));
+    const next=PLAYER_ENGINES[(idx+1)%PLAYER_ENGINES.length];
+    state.playerEngine=next[0];
+    write('playerEngine',state.playerEngine);
+    toast('المحرك: '+next[1]);
+    playCurrent();
+  }
+  function reloadStream(){toast('جاري إنعاش البث...');playCurrent();}
   function toggleFull(){
     const v=video(), l=layer();
     const fsEl=document.fullscreenElement||document.webkitFullscreenElement;
@@ -832,7 +951,6 @@ const WebPlayer=(()=>{
     }else if(l.webkitRequestFullscreen){
       try{l.webkitRequestFullscreen();}catch(_){}
     }else if(v.webkitEnterFullscreen){
-      // iOS Safari native fullscreen support
       try{v.webkitEnterFullscreen();}catch(_){}
     }
   }
@@ -847,7 +965,7 @@ const WebPlayer=(()=>{
       if(!isOpen())return;
       if(!tryNextQuality()){
         loadEl().classList.add('hidden');
-        errEl().textContent='تعذر تشغيل الرابط الحالي. جرّب جودة أو قناة أخرى.';
+        errEl().textContent='تعذر تشغيل الرابط الحالي. جرّب تبديل المحرك أو جودة أخرى.';
         errEl().classList.remove('hidden');
       }
     });
@@ -862,11 +980,13 @@ const WebPlayer=(()=>{
     $('#btnClosePlayer').addEventListener('click',close);
     $('#btnPrevCh').addEventListener('click',()=>stepChannel(-1));
     $('#btnNextCh').addEventListener('click',()=>stepChannel(1));
+    $('#btnEngine')?.addEventListener('click',cycleEngine);
+    $('#btnReload')?.addEventListener('click',reloadStream);
     $('#btnQuality').addEventListener('click',()=>stepQuality(1));
     $('#btnZoom').addEventListener('click',cycleFit);
     $('#btnFull').addEventListener('click',toggleFull);
   }
-  return {open,close,isOpen,stepChannel,stepQuality,showHeader,init};
+  return {open,close,isOpen,stepChannel,stepQuality,cycleEngine,reloadStream,showHeader,init};
 })();
 
 /* ==================== 6. DIALOGS ==================== */
@@ -897,6 +1017,12 @@ function details(ch,queueList=null,queueIdx=0){
     document.querySelector('[data-channel="'+ch.id+'"]')?.focus();toast('تم تحديث المفضلة');
   });
   ac.append(fav);
+  if(ch.urls?.[0]){
+    ac.append(
+      button('🎬 فتح في VLC','secondary',()=>{window.location.href='vlc://'+ch.urls[0];}),
+      button('📋 نسخ الرابط','secondary',()=>{navigator.clipboard?.writeText(ch.urls[0]).then(()=>toast('تم نسخ رابط البث')).catch(()=>toast('تعذر النسخ'));})
+    );
+  }
   if(queueList&&queueList.length>1){
     const prevIdx=(queueIdx-1+queueList.length)%queueList.length;
     const nextIdx=(queueIdx+1)%queueList.length;
@@ -1005,6 +1131,16 @@ function play(ch,qIdx=0,queueList=null,queueIdx=0,isVod=false){
 
 /* ==================== 7. SETTINGS ==================== */
 function settings(content){
+  content.append(section('محرك تشغيل الفيديو (بدون تقطيع)','اختر المشغّل الأنسب لسرعة الإنترنت ونوع البث'));
+  const playerPanel=el('div','panel');
+  const engRow=el('div','chips');
+  PLAYER_ENGINES.forEach(([id,label])=>{
+    engRow.append(button(label,'chip'+((state.playerEngine||'auto')===id?' active':''),()=>{
+      state.playerEngine=id;write('playerEngine',id);render(false);toast('تم اختيار: '+label);
+    }));
+  });
+  playerPanel.append(engRow);content.append(playerPanel);
+
   content.append(section('تحديث القنوات والمصادر','تحديث تلقائي عند الفتح أو يدويًا في أي وقت'));
   const syncPanel=el('div','panel');
   const syncActions=el('div','actions');

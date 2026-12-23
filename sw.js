@@ -1,10 +1,12 @@
-const CACHE_NAME = 'alsalahy-tv-web-v5';
+const CACHE_NAME = 'alsalahy-tv-web-v6';
 const ASSETS = [
   './',
   './index.html',
   './style.css',
   './app.js',
   './playlist.js',
+  './vendor/hls.min.js',
+  './vendor/mpegts.min.js',
   './manifest.json',
   './icon.svg',
   './fonts/regular.woff2',
