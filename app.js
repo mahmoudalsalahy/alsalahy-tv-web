@@ -180,6 +180,7 @@ function activeSources(){
 function sourceKey(src){
   if(src.kind==='xtream')return 'xtream:'+src.id;
   if(src.kind==='jellyfin')return 'jellyfin:'+src.id;
+  if(src.kind==='ott')return 'ott:'+src.id;
   return src.url;
 }
 
@@ -208,7 +209,7 @@ function rebuild(){
     }
   }
   state.channels=Array.from(merged.values());
-  const rawSeries=state.channels.filter(c=>c.type==='series'||c.type==='xtream_series'||c.type==='jellyfin_series');
+  const rawSeries=state.channels.filter(c=>c.type==='series'||c.type==='xtream_series'||c.type==='jellyfin_series'||c.type==='ott_series');
   state.seriesList=Playlist.groupSeries(rawSeries);
 }
 
@@ -328,6 +329,53 @@ async function fetchJellyfinSource(src){
   return items;
 }
 
+/* Alsalahy OTT Backend API fetcher (CMS + Signed HLS/DASH + DRM) */
+async function ottLoginToken(src){
+  const base=xtreamBase(src.server);
+  const r=await fetch(`${base}/api/v1/auth/login`,{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({username:src.username,password:src.password})
+  });
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok||!d.token)throw Error(d.error||'فشل تسجيل الدخول في سيرفر OTT');
+  src._token=d.token;
+  return d.token;
+}
+async function fetchOttSource(src){
+  const base=xtreamBase(src.server);
+  const token=await ottLoginToken(src);
+  const r=await fetch(`${base}/api/v1/catalog`,{headers:{Authorization:'Bearer '+token}});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(data.error||'تعذر جلب كتالوج OTT');
+  const items=[];
+  for(const ch of (data.live||[])){
+    if(!ch.urls?.length)continue;
+    items.push({
+      id:'ottl_'+Playlist.stableId(src.id+'|'+ch.id),title:ch.title,group:ch.bouquet||'📡 قنوات عامة',
+      category:ch.bouquet||'📡 قنوات عامة',type:'live',logo:Playlist.safeUrl(ch.logo||''),
+      urls:ch.urls,qualities:ch.urls.map((_,i)=>i?`بديل ${i}`:'تلقائي'),source:src.name
+    });
+  }
+  for(const mv of (data.movies||[])){
+    if(!mv.url)continue;
+    items.push({
+      id:'ottm_'+Playlist.stableId(src.id+'|'+mv.id),title:mv.title,group:mv.category||'أفلام عربية',
+      category:normalizeVodCategory(mv.category,mv.title,false),type:'movie',logo:Playlist.safeUrl(mv.poster||''),
+      year:mv.year||'',rating:mv.rating||'',plot:mv.plot||'',addedAt:mv.created_at||'',
+      urls:[mv.url],qualities:[mv.drm_protected?'🔒 HLS':'HLS'],source:src.name
+    });
+  }
+  for(const sr of (data.series||[])){
+    items.push({
+      id:'otts_'+Playlist.stableId(src.id+'|'+sr.id),title:sr.title,group:sr.category||'مسلسلات عربية',
+      category:normalizeVodCategory(sr.category,sr.title,true),type:'ott_series',logo:Playlist.safeUrl(sr.poster||''),
+      year:sr.year||'',rating:sr.rating||'',plot:sr.plot||'',addedAt:sr.created_at||'',
+      seriesId:String(sr.id),ottSourceId:src.id,urls:[],qualities:[],source:src.name
+    });
+  }
+  return items;
+}
+
 /* Free TMDB Arabic Metadata Enrichment (optional user API key) */
 async function fetchTmdbMeta(title,isSeries){
   const key=String(state.tmdbKey||'').trim();
@@ -438,7 +486,7 @@ async function sync(manual=false){
       try{
         const channels=src.kind==='xtream'
           ?await fetchXtreamSource(src)
-          :(src.kind==='jellyfin'?await fetchJellyfinSource(src):await fetchM3uWithSmartFailover(src));
+          :(src.kind==='jellyfin'?await fetchJellyfinSource(src):(src.kind==='ott'?await fetchOttSource(src):await fetchM3uWithSmartFailover(src)));
         if(!channels.length)throw Error('قائمة فارغة');
         const entry={channels,time:Date.now()};
         state.cache[sourceKey(src)]=entry;
@@ -470,7 +518,7 @@ function logo(node,ch){
 
 function typeLabel(ch){
   if(ch.type==='movie')return ch.year?`فيلم • ${ch.year}`:'فيلم VOD';
-  if(ch.type==='xtream_series'||ch.type==='jellyfin_series')return ch.year?`مسلسل • ${ch.year}`:'مسلسل VOD';
+  if(ch.type==='xtream_series'||ch.type==='jellyfin_series'||ch.type==='ott_series')return ch.year?`مسلسل • ${ch.year}`:'مسلسل VOD';
   if(ch.type==='series_group')return `${ch.seasonCount||1} موسم • ${ch.episodeCount||0} حلقة`;
   if(ch.type==='series')return ch.episode?`موسم ${ch.season||1} • حلقة ${ch.episode}`:'حلقة';
   return ch.urls?.length>1?`${ch.urls.length} جودات`:(ch.qualities?.[0]||'بث مباشر');
@@ -482,7 +530,7 @@ function toggleFavorite(ch){
   write('favorites',[...state.favorites]);write('favItems',state.favItems);
 }
 
-function liveChannelsAll(){return state.channels.filter(c=>!['movie','series','xtream_series','jellyfin_series'].includes(c.type));}
+function liveChannelsAll(){return state.channels.filter(c=>!['movie','series','xtream_series','jellyfin_series','ott_series'].includes(c.type));}
 function allVodMovies(){return state.channels.filter(c=>c.type==='movie');}
 function allVodSeries(){return state.seriesList;}
 
@@ -490,7 +538,7 @@ function card(ch,opts={}){
   const {posterMode=false,num=0,queueList=null,queueIdx=0}=opts;
   const cls=posterMode?'channel poster-card':'channel';
   const onClick=()=>{
-    if(ch.type==='series_group'||ch.type==='xtream_series'||ch.type==='jellyfin_series')openSeries(ch);
+    if(ch.type==='series_group'||ch.type==='xtream_series'||ch.type==='jellyfin_series'||ch.type==='ott_series')openSeries(ch);
     else details(ch,queueList,queueIdx);
   };
   const b=button('',cls,onClick);
@@ -1179,7 +1227,22 @@ async function openSeries(ser){
   }
 
   let seasons=ser.seasons||null;
-  if(ser.type==='jellyfin_series'){
+  if(ser.type==='ott_series'){
+    body.append(el('p','','جاري تحميل المواسم والحلقات من سيرفر OTT...'));
+    const src=state.sources.find(s=>s.id===ser.ottSourceId);
+    if(!src){body.replaceChildren(el('p','','لم يتم العثور على سيرفر OTT.'));return;}
+    try{
+      const token=src._token||await ottLoginToken(src);
+      const r=await fetch(`${xtreamBase(src.server)}/api/v1/series/${encodeURIComponent(ser.seriesId)}/episodes`,{headers:{Authorization:'Bearer '+token}});
+      const data=await r.json();
+      seasons={};
+      for(const ep of (data.episodes||[])){
+        const sn=String(ep.season||1);
+        if(!seasons[sn])seasons[sn]=[];
+        seasons[sn].push({id:'ottep_'+ep.id,title:ep.title||`الحلقة ${ep.episode}`,episode:ep.episode||0,season:ep.season||1,urls:[ep.url],qualities:[ep.drm_protected?'🔒 HLS':'HLS']});
+      }
+    }catch(_){body.replaceChildren(el('p','','تعذر تحميل الحلقات من سيرفر OTT.'));return;}
+  }else if(ser.type==='jellyfin_series'){
     body.append(el('p','','جاري تحميل المواسم والحلقات من Jellyfin...'));
     const src=state.sources.find(s=>s.id===ser.jellyfinSourceId);
     if(!src){body.replaceChildren(el('p','','لم يتم العثور على مصدر Jellyfin.'));return;}
@@ -1265,11 +1328,12 @@ function settings(content){
   );
   syncPanel.append(syncActions);content.append(syncPanel);
 
-  content.append(section('إضافة مصادرك ومكتبتك الخاصة','يدعم Jellyfin (مجاني) و Xtream Codes وروابط M3U'));
+  content.append(section('إضافة مصادرك ومكتبتك الخاصة','يدعم سيرفر Alsalahy OTT و Jellyfin و Xtream Codes وروابط M3U'));
   const customPanel=el('div','panel');
   const addActions=el('div','actions');
   addActions.append(
-    button('+ إضافة سيرفر Jellyfin (مجاني)','primary',addJellyfinSource),
+    button('+ ربط سيرفر Alsalahy OTT','primary',addOttSource),
+    button('+ إضافة سيرفر Jellyfin (مجاني)','secondary',addJellyfinSource),
     button('+ إضافة اشتراك Xtream Codes','secondary',addXtreamSource),
     button('+ إضافة رابط M3U','secondary',addM3uSource)
   );
@@ -1279,8 +1343,8 @@ function settings(content){
       const key=sourceKey(src), cached=state.cache[key];
       const row=el('div','settings-row');
       const info=el('div');
-      const badge=src.kind==='xtream'?' (Xtream Codes)':(src.kind==='jellyfin'?' (Jellyfin)':' (M3U)');
-      const subTxt=src.kind==='xtream'?`${src.server} • المستخدم: ${src.username}`:(src.kind==='jellyfin'?src.server:src.url);
+      const badge=src.kind==='xtream'?' (Xtream Codes)':(src.kind==='jellyfin'?' (Jellyfin)':(src.kind==='ott'?' (Alsalahy OTT)':' (M3U)'));
+      const subTxt=(src.kind==='xtream'||src.kind==='ott')?`${src.server} • المستخدم: ${src.username}`:(src.kind==='jellyfin'?src.server:src.url);
       info.append(
         el('b','',src.name+badge),
         el('small','',subTxt),
@@ -1360,6 +1424,25 @@ function addXtreamSource(){
     if(!srv||!name.value.trim()||!user.value.trim()||!pass.value.trim()){toast('أكمل جميع الحقول برابط سيرفر صالح');return;}
     if(state.sources.length>=15){toast('الحد الأقصى 15 مصدرًا إضافيًا');return;}
     state.sources.push({id:'xt_'+Date.now().toString(36),kind:'xtream',name:name.value.trim().slice(0,50),server:srv.replace(/\/+$/,''),username:user.value.trim(),password:pass.value.trim()});
+    write('sources',state.sources);closeDialog();render(false);sync(true);
+  }),button('إلغاء','secondary',closeDialog));
+  d.append(ac);name.focus();
+}
+
+function addOttSource(){
+  const d=openDialog('ربط سيرفر Alsalahy OTT الخاص بك','أدخل رابط سيرفر الـ OTT Backend (مثل http://192.168.1.10:8787) وبيانات الحساب.');
+  const fields=el('div','fields');
+  const name=el('input','focusable');name.placeholder='اسم السيرفر (مثال: منصتي الخاصة)';
+  const server=el('input','focusable');server.placeholder='رابط السيرفر (مثال: http://localhost:8787)';server.dir='ltr';
+  const user=el('input','focusable');user.placeholder='اسم المستخدم (مثال: admin)';user.dir='ltr';
+  const pass=el('input','focusable');pass.placeholder='كلمة المرور';pass.type='password';pass.dir='ltr';
+  fields.append(name,server,user,pass);d.append(fields);
+  const ac=el('div','actions');
+  ac.append(button('اتصال وجلب المكتبة','primary',()=>{
+    const srv=Playlist.safeUrl(server.value.trim());
+    if(!srv||!name.value.trim()||!user.value.trim()||!pass.value.trim()){toast('أكمل جميع الحقول برابط سيرفر صالح');return;}
+    if(state.sources.length>=15){toast('الحد الأقصى 15 مصدرًا إضافيًا');return;}
+    state.sources.push({id:'ott_'+Date.now().toString(36),kind:'ott',name:name.value.trim().slice(0,50),server:srv.replace(/\/+$/,''),username:user.value.trim(),password:pass.value.trim()});
     write('sources',state.sources);closeDialog();render(false);sync(true);
   }),button('إلغاء','secondary',closeDialog));
   d.append(ac);name.focus();
