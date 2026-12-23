@@ -748,7 +748,7 @@ function home(content){
 
 /* ==================== 5. FULLSCREEN WEB HLS + MP4 PLAYER ==================== */
 const WebPlayer=(()=>{
-  let hls=null, queue=[], qIdx=0, qualIdx=0, isVod=false, fadeTimer=null, fitMode=0, mediaRetries=0, netRetries=0;
+  let hls=null, queue=[], qIdx=0, qualIdx=0, isVod=false, fadeTimer=null, fitMode=0, mediaRetries=0, netRetries=0, muxRetries=0;
   const FIT_MODES=[['','⊡ عادي'],['fit-cover','⊞ ملء'],['fit-zoom','⊕ تكبير']];
   const layer=()=>$('#playerLayer'), video=()=>$('#webVideo'), header=()=>$('#playerHeader');
   const titleEl=()=>$('#playerTitle'), metaEl=()=>$('#playerMeta'), hintEl=()=>$('#playerHint');
@@ -806,27 +806,52 @@ const WebPlayer=(()=>{
         lowLatencyMode:!isVod,
         startLevel:-1,
         capLevelToPlayerSize:true,
-        maxBufferLength:18,
-        maxMaxBufferLength:36,
-        backBufferLength:12,
-        manifestLoadingMaxRetry:3,
-        manifestLoadingRetryDelay:500,
-        levelLoadingMaxRetry:3,
-        levelLoadingRetryDelay:500,
-        fragLoadingMaxRetry:4,
-        fragLoadingRetryDelay:500
+        maxBufferLength:30,
+        maxMaxBufferLength:60,
+        backBufferLength:30,
+        maxBufferSize:60*1000*1000,
+        maxMaxBufferSize:120*1000*1000,
+        manifestLoadingMaxRetry:5,
+        manifestLoadingRetryDelay:300,
+        manifestLoadingMaxRetryTimeout:15000,
+        levelLoadingMaxRetry:5,
+        levelLoadingRetryDelay:300,
+        levelLoadingMaxRetryTimeout:15000,
+        fragLoadingMaxRetry:6,
+        fragLoadingRetryDelay:300,
+        fragLoadingMaxRetryTimeout:20000,
+        fragLoadingLoopThreshold:3,
+        appendErrorMaxRetry:5,
+        appendErrorMaxRetryTimeout:10000,
+        enableSoftwareAES:true,
+        forceKeyFrameOnDiscontinuity:true,
+        abrEwmaFastLive:3.0,
+        abrEwmaSlowLive:9.0,
+        abrEwmaFastVoD:3.0,
+        abrEwmaSlowVoD:9.0,
+        abrBandWidthFactor:0.95,
+        abrBandWidthUpFactor:0.7,
+        maxFragLookUpTolerance:0.25,
+        enableDateRange:false,
+        enableCEA708Captions:false,
+        enableIMSC1:false,
+        enableWebVTT:false
       });
       hls.loadSource(url);
       hls.attachMedia(v);
       hls.on(window.Hls.Events.MANIFEST_PARSED,()=>{loadEl().classList.add('hidden');v.play().catch(()=>{});});
-      hls.on(window.Hls.Events.ERROR,(_,data)=>{
+      hls.on(window.Hls.Events.ERROR,(_,data)=>
         if(!data.fatal)return;
-        if(data.type===window.Hls.ErrorTypes.MEDIA_ERROR&&mediaRetries<2){
+        if(data.type===window.Hls.ErrorTypes.MEDIA_ERROR&&mediaRetries<3){
           mediaRetries++;hls.recoverMediaError();return;
         }
-        if(data.type===window.Hls.ErrorTypes.NETWORK_ERROR&&netRetries<2){
+        if(data.type===window.Hls.ErrorTypes.NETWORK_ERROR&&netRetries<3){
           netRetries++;hls.startLoad();return;
         }
+        if(data.type===window.Hls.ErrorTypes.MUX_ERROR&&muxRetries<2){
+          muxRetries++;hls.recoverMediaError();return;
+        }
+        // Try next quality/URL before giving up
         if(!tryNextQuality()){
           loadEl().classList.add('hidden');
           errEl().textContent='تعذر تشغيل هذا البث في المتصفح (قد يكون متوقفًا أو يمنع CORS). جرّب جودة أخرى أو قناة أخرى.';
