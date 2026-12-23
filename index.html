@@ -3,42 +3,55 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b181d">
+<meta name="theme-color" content="#070e12">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="description" content="Alsalahy TV — البث المباشر ومكتبة الأفلام والمسلسلات والمصارعة على جميع الأجهزة">
-<title>Alsalahy TV</title>
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<meta name="description" content="الصلاحي TV — البث المباشر للتلفزيون العربي والعالمي بتجربة حديثة وسريعة">
+<title>الصلاحي TV — البث المباشر</title>
 <link rel="preconnect" href="https://iptv-org.github.io" crossorigin>
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<div class="shell">
-  <aside class="sidebar" id="sidebar">
-    <div class="brand"><span class="brandmark">A<span></span></span><div><b>Alsalahy</b><small>TV</small></div></div>
-    <nav id="nav" aria-label="القائمة الرئيسية">
-      <button class="nav active focusable" data-page="home"><i>⌂</i><span>الرئيسية</span></button>
-      <button class="nav focusable" data-page="live"><i>◉</i><span>البث المباشر</span></button>
-      <button class="nav focusable" data-page="movies"><i>▣</i><span>مكتبة الأفلام</span></button>
-      <button class="nav focusable" data-page="series"><i>▤</i><span>مكتبة المسلسلات</span></button>
-      <button class="nav focusable" data-page="programs"><i>◫</i><span>البرامج</span></button>
-      <button class="nav focusable" data-page="favorites"><i>♡</i><span>المفضلة</span></button>
-      <button class="nav focusable" data-page="settings"><i>⚙</i><span>الإعدادات</span></button>
-    </nav>
-    <div class="sidebar-bottom"><span class="flag"><span></span></span><div><b>العربية والعالم</b><small id="sidebar-status">جاري الاتصال</small></div></div>
-  </aside>
-  <main id="main">
-    <header>
-      <div class="breadcrumb"><span id="pageTitle">الرئيسية</span><span class="tiny-dot"></span><span id="modeLabel">بث متجدد</span></div>
-      <div class="header-actions"><button id="refresh" class="icon-button focusable" title="تحديث القوائم">↻</button><span id="clock"></span></div>
-    </header>
-    <div id="content"></div>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <img src="logo.png" alt="الصلاحي TV" class="brand-logo" width="44" height="44">
+      <div class="brand-text">
+        <div class="brand-title">الصلاحي <span>TV</span></div>
+        <div class="brand-sub"><span class="live-pulse"></span><span id="modeLabel">جاري تحميل القنوات...</span></div>
+      </div>
+    </div>
+
+    <div class="search-wrap">
+      <input id="liveSearch" class="search-input focusable" type="search" autocomplete="off" placeholder="ابحث في قنوات البث المباشر (مثال: الجزيرة، MBC، العربية، رياضة)...">
+      <button id="scopeToggle" class="scope-pill focusable" type="button" title="نطاق البحث">الكل</button>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="refresh" class="icon-btn focusable" type="button" title="تحديث القنوات">↻</button>
+      <button id="openSettings" class="icon-btn focusable" type="button" title="الإعدادات والمشغّل والمصادر">⚙</button>
+      <span id="clock" class="clock"></span>
+    </div>
+  </header>
+
+  <nav id="bouquetBar" class="bouquet-bar" aria-label="باقات البث المباشر"></nav>
+
+  <main id="main" class="main-stage">
+    <div class="stage-head">
+      <h1 id="bouquetTitle">البث المباشر</h1>
+      <div class="stage-meta">
+        <span id="sidebar-status" class="status-pill">جاري الاتصال...</span>
+        <span id="bouquetCount" class="count-pill"></span>
+      </div>
+    </div>
+    <div id="content" class="channel-stage"></div>
   </main>
 </div>
 
-<!-- Fullscreen Web Video Player (HLS.js + MP4 VOD + Channel Zapping + Quality Switcher) -->
+<!-- Fullscreen Multi-Engine Turbo Video Player -->
 <div id="playerLayer" class="player-layer hidden" role="dialog" aria-modal="true" aria-label="مشغل الفيديو">
   <video id="webVideo" class="web-video" playsinline webkit-playsinline x5-playsinline preload="auto" controls></video>
   <div id="playerHeader" class="player-header">
@@ -50,7 +63,7 @@
     <div class="player-controls-top">
       <button id="btnPrevCh" class="player-btn focusable" title="القناة السابقة">▼ السابقة</button>
       <button id="btnNextCh" class="player-btn focusable" title="القناة التالية">▲ التالية</button>
-      <button id="btnEngine" class="player-btn focusable" title="تغيير محرك التشغيل">🎬 تلقائي</button>
+      <button id="btnEngine" class="player-btn focusable" title="تغيير محرك التشغيل">⚡ تلقائي</button>
       <button id="btnReload" class="player-btn focusable" title="إنعاش البث">↻ إنعاش</button>
       <button id="btnQuality" class="player-btn focusable" title="تغيير الجودة">⚙ الجودة</button>
       <button id="btnZoom" class="player-btn focusable" title="تكبير / ملء الشاشة">⊡ عادي</button>
