@@ -545,19 +545,8 @@ const WebPlayer=(()=>{
   function tryNextQuality(){
     const item=queue[qIdx];if(!item)return false;
     markStreamHealth(item.urls?.[qualIdx],false);
+    // Only try alternate URLs/qualities of THIS EXACT channel — never switch to another channel
     if(qualIdx+1<item.urls.length){qualIdx++;playCurrent();return true;}
-    if(failoverHops<2){
-      triedIds.add(item.id);
-      const alt=findSmartAlternative(item,triedIds);
-      if(alt){
-        failoverHops++;triedIds.add(alt.id);
-        const existingIdx=queue.findIndex(x=>x.id===alt.id);
-        if(existingIdx>=0)qIdx=existingIdx;else{queue.splice(qIdx+1,0,alt);qIdx=qIdx+1;}
-        qualIdx=0;state.lastPlayedId=alt.id;
-        toast(`⚡ تم التحويل لمصدر بديل لنفس القناة: ${alt.title}`);
-        playCurrent();return true;
-      }
-    }
     return false;
   }
   function open(list,index=0,quality=0){
