@@ -143,6 +143,7 @@ const state={
   tmdbKey:read('tmdbKey',''),
   tmdbCache:{},
   playerEngine:read('playerEngine','auto'),
+  streamHealth:read('streamHealth',{}),
   cache:{},
   channels:[],
   seriesList:[],
@@ -349,6 +350,83 @@ async function fetchTmdbMeta(title,isSeries){
   }catch(_){return null;}
 }
 
+/* ==================== SMART AUTO-FAILOVER ENGINE (PLAYLIST + STREAM) ==================== */
+const SOURCE_MIRRORS={
+  ara:['https://cdn.jsdelivr.net/gh/iptv-org/iptv@master/streams/ar.m3u','https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_news_ar.m3u8'],
+  eg:['https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_egypt.m3u8','https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_egypt.m3u8'],
+  sa:['https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_saudi_arabia.m3u8','https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_saudi_arabia.m3u8'],
+  ae:['https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_united_arab_emirates.m3u8','https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_united_arab_emirates.m3u8'],
+  qa:['https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_qatar.m3u8','https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_qatar.m3u8'],
+  lb:['https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_lebanon.m3u8','https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_lebanon.m3u8'],
+  iq:['https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_iraq.m3u8','https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_iraq.m3u8'],
+  ft_eg:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_egypt.m3u8','https://iptv-org.github.io/iptv/countries/eg.m3u'],
+  ft_sa:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_saudi_arabia.m3u8','https://iptv-org.github.io/iptv/countries/sa.m3u'],
+  ft_ae:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_united_arab_emirates.m3u8','https://iptv-org.github.io/iptv/countries/ae.m3u'],
+  ft_qa:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_qatar.m3u8','https://iptv-org.github.io/iptv/countries/qa.m3u'],
+  ft_lb:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_lebanon.m3u8','https://iptv-org.github.io/iptv/countries/lb.m3u'],
+  ft_iq:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_iraq.m3u8','https://iptv-org.github.io/iptv/countries/iq.m3u'],
+  ft_news_ar:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_zz_news_ar.m3u8','https://iptv-org.github.io/iptv/categories/news.m3u'],
+  ft_movies:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_zz_movies.m3u8','https://iptv-org.github.io/iptv/categories/movies.m3u'],
+  ft_usa_vod:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_usa_vod.m3u8'],
+  ft_uk:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_uk.m3u8','https://iptv-org.github.io/iptv/countries/uk.m3u'],
+  ft_usa:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_usa.m3u8','https://iptv-org.github.io/iptv/countries/us.m3u']
+};
+
+function markStreamHealth(url,ok){
+  if(!url)return;
+  const k=Playlist.stableId(url);
+  const prev=state.streamHealth[k]||{ok:0,fail:0,ts:0};
+  state.streamHealth[k]={ok:ok?prev.ok+1:prev.ok,fail:ok?0:prev.fail+1,ts:Date.now()};
+  const keys=Object.keys(state.streamHealth);
+  if(keys.length>400){keys.slice(0,100).forEach(x=>delete state.streamHealth[x]);}
+  write('streamHealth',state.streamHealth);
+}
+function streamHealthScore(url){
+  if(!url)return -10;
+  const h=state.streamHealth[Playlist.stableId(url)];
+  if(!h)return 0;
+  if(h.fail>0&&(Date.now()-h.ts)<30*60*1000)return -5*h.fail;
+  return Math.min(5,h.ok);
+}
+function smartTokens(s){
+  return new Set(Playlist.norm(Playlist.cleanTitle(s||'')).split(/[^a-z0-9\u0621-\u064a]+/).filter(w=>w.length>=2));
+}
+function findSmartAlternative(failedItem,triedIds){
+  if(!failedItem)return null;
+  const targetTokens=smartTokens(failedItem.title);
+  const candidates=liveChannelsAll().filter(c=>c.id!==failedItem.id&&!triedIds.has(c.id)&&c.urls?.length);
+  let best=null, bestScore=-999;
+  for(const c of candidates){
+    const cTokens=smartTokens(c.title);
+    let overlap=0;
+    for(const t of targetTokens)if(cTokens.has(t))overlap++;
+    const union=targetTokens.size+cTokens.size-overlap||1;
+    const sim=overlap/union;
+    const sameCat=c.category===failedItem.category?1:0;
+    const health=Math.max(...c.urls.map(streamHealthScore));
+    if(health<=-5)continue;
+    const score=sim*100+sameCat*25+health*4+(c.source!==failedItem.source?6:0);
+    if(score>bestScore&&(sim>=0.34||sameCat)){bestScore=score;best=c;}
+  }
+  return best;
+}
+async function fetchM3uWithSmartFailover(src){
+  const urls=[src.url,...(SOURCE_MIRRORS[src.id]||[])];
+  if(src.url.includes('raw.githubusercontent.com/')){
+    const m=src.url.match(/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)\/([^/]+)\/(.+)$/);
+    if(m)urls.push(`https://cdn.jsdelivr.net/gh/${m[1]}/${m[2]}@${m[3]}/${m[4]}`);
+  }
+  const uniq=[...new Set(urls)];
+  let lastErr=null;
+  for(const u of uniq){
+    try{
+      const parsed=Playlist.parse(await request(u),u,src.name);
+      if(parsed.length)return parsed;
+    }catch(e){lastErr=e;}
+  }
+  throw lastErr||Error('تعذر جلب القائمة من جميع البدائل');
+}
+
 async function sync(manual=false){
   if(state.busy)return;
   state.busy=true;state.syncText='جاري تحديث القنوات...';status();$('#refresh').textContent='…';
@@ -359,7 +437,7 @@ async function sync(manual=false){
       try{
         const channels=src.kind==='xtream'
           ?await fetchXtreamSource(src)
-          :(src.kind==='jellyfin'?await fetchJellyfinSource(src):Playlist.parse(await request(src.url),src.url,src.name));
+          :(src.kind==='jellyfin'?await fetchJellyfinSource(src):await fetchM3uWithSmartFailover(src));
         if(!channels.length)throw Error('قائمة فارغة');
         const entry={channels,time:Date.now()};
         state.cache[sourceKey(src)]=entry;
@@ -686,7 +764,7 @@ const PLAYER_ENGINES=[
 const WebPlayer=(()=>{
   let hls=null, mpegtsPlayer=null, queue=[], qIdx=0, qualIdx=0, hlsLevel=-1, isVod=false;
   let fadeTimer=null, stallTimer=null, lastTime=0, stallHits=0, fitMode=0, mediaRetries=0, netRetries=0, muxRetries=0;
-  let activeEngine='auto';
+  let activeEngine='auto', failoverHops=0, triedIds=new Set();
   const FIT_MODES=[['','⊡ عادي'],['fit-cover','⊞ ملء'],['fit-zoom','⊕ تكبير']];
   const layer=()=>$('#playerLayer'), video=()=>$('#webVideo'), header=()=>$('#playerHeader');
   const titleEl=()=>$('#playerTitle'), metaEl=()=>$('#playerMeta'), hintEl=()=>$('#playerHint');
@@ -890,12 +968,31 @@ const WebPlayer=(()=>{
 
   function tryNextQuality(){
     const item=queue[qIdx];if(!item)return false;
+    markStreamHealth(item.urls?.[qualIdx],false);
     if(qualIdx+1<item.urls.length){qualIdx++;playCurrent();return true;}
+    // Smart AI Auto-Failover to another working stream/playlist automatically
+    if(!isVod&&failoverHops<5){
+      triedIds.add(item.id);
+      const alt=findSmartAlternative(item,triedIds);
+      if(alt){
+        failoverHops++;
+        triedIds.add(alt.id);
+        const existingIdx=queue.findIndex(x=>x.id===alt.id);
+        if(existingIdx>=0)qIdx=existingIdx;
+        else{queue.splice(qIdx+1,0,alt);qIdx=qIdx+1;}
+        qualIdx=0;
+        state.lastPlayedId=alt.id;
+        toast(`⚡ تعطل البث — تحويل ذكي تلقائي إلى: ${alt.title}`);
+        playCurrent();
+        return true;
+      }
+    }
     return false;
   }
 
   function open(list,index=0,quality=0,vod=false){
-    queue=list;qIdx=index;qualIdx=quality;isVod=vod;
+    queue=[...list];qIdx=index;qualIdx=quality;isVod=vod;
+    failoverHops=0;triedIds=new Set();
     fitMode=0;applyFit();
     layer().classList.remove('hidden');
     playCurrent();
@@ -969,7 +1066,12 @@ const WebPlayer=(()=>{
   function init(){
     const v=video();
     let lastTap=0;
-    v.addEventListener('playing',()=>loadEl().classList.add('hidden'));
+    v.addEventListener('playing',()=>{
+      loadEl().classList.add('hidden');
+      const cur=queue[qIdx];
+      if(cur?.urls?.[qualIdx])markStreamHealth(cur.urls[qualIdx],true);
+      failoverHops=0;
+    });
     v.addEventListener('canplay',()=>loadEl().classList.add('hidden'));
     v.addEventListener('waiting',()=>loadEl().classList.remove('hidden'));
     v.addEventListener('error',()=>{
