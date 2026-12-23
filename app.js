@@ -239,6 +239,7 @@ function smartTokens(s){
 function findSmartAlternative(failedItem,triedIds){
   if(!failedItem)return null;
   const targetTokens=smartTokens(failedItem.title);
+  if(!targetTokens.size)return null;
   const candidates=state.channels.filter(c=>c.id!==failedItem.id&&!triedIds.has(c.id)&&c.urls?.length);
   let best=null, bestScore=-999;
   for(const c of candidates){
@@ -247,11 +248,12 @@ function findSmartAlternative(failedItem,triedIds){
     for(const t of targetTokens)if(cTokens.has(t))overlap++;
     const union=targetTokens.size+cTokens.size-overlap||1;
     const sim=overlap/union;
-    const sameCat=c.category===failedItem.category?1:0;
+    // STRICT: only switch to a mirror of the EXACT SAME channel, never a different channel
+    if(sim<0.75)continue;
     const health=Math.max(...c.urls.map(streamHealthScore));
     if(health<=-5)continue;
-    const score=sim*100+sameCat*25+health*4+(c.source!==failedItem.source?6:0);
-    if(score>bestScore&&(sim>=0.34||sameCat)){bestScore=score;best=c;}
+    const score=sim*100+health*4+(c.source!==failedItem.source?6:0);
+    if(score>bestScore){bestScore=score;best=c;}
   }
   return best;
 }
@@ -544,7 +546,7 @@ const WebPlayer=(()=>{
     const item=queue[qIdx];if(!item)return false;
     markStreamHealth(item.urls?.[qualIdx],false);
     if(qualIdx+1<item.urls.length){qualIdx++;playCurrent();return true;}
-    if(failoverHops<5){
+    if(failoverHops<2){
       triedIds.add(item.id);
       const alt=findSmartAlternative(item,triedIds);
       if(alt){
@@ -552,7 +554,7 @@ const WebPlayer=(()=>{
         const existingIdx=queue.findIndex(x=>x.id===alt.id);
         if(existingIdx>=0)qIdx=existingIdx;else{queue.splice(qIdx+1,0,alt);qIdx=qIdx+1;}
         qualIdx=0;state.lastPlayedId=alt.id;
-        toast(`⚡ تعطل البث — تحويل ذكي تلقائي إلى: ${alt.title}`);
+        toast(`⚡ تم التحويل لمصدر بديل لنفس القناة: ${alt.title}`);
         playCurrent();return true;
       }
     }
