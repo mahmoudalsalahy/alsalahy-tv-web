@@ -52,7 +52,7 @@ const BOUQUET_ORDER=[
 ];
 
 const MOVIE_CAT_ORDER=[
-  'الكل','أحدث الإضافات','أفلام عربية','أجنبية','كلاسيكيات','أكشن','دراما',
+  'الكل','أحدث الإضافات','أفلام عربية','أجنبية','كلاسيكيات','عروض المصارعة','البرامج','أكشن','دراما',
   'كوميدي','إثارة وجريمة','رعب','خيال علمي','رومانسي','عائلي وأنمي','وثائقي','تركية','آسيوية','أفلام متنوعة'
 ];
 const SERIES_CAT_ORDER=[
@@ -61,6 +61,9 @@ const SERIES_CAT_ORDER=[
 ];
 
 function normalizeVodCategory(rawCat,title,isSeries){
+  const combo=Playlist.norm((rawCat||'')+' '+(title||''));
+  if(!isSeries&&/wrestl|wwe|wwf|wcw|aew|raw|smackdown|ufc|مصارع/.test(combo))return 'عروض المصارعة';
+  if(!isSeries&&/program|talk\s*show|tv\s*show|برامج|برنامج|حواري|مسرحيه|مسرح/.test(combo))return 'البرامج';
   const mapped=Playlist.category(rawCat||'',isSeries?'series':'movie',title||'','','');
   if(isSeries&&mapped==='أفلام عربية')return 'مسلسلات عربية';
   if(isSeries&&mapped==='أفلام متنوعة')return 'مسلسلات متنوعة';
@@ -480,8 +483,8 @@ function toggleFavorite(ch){
 }
 
 function liveChannelsAll(){return state.channels.filter(c=>!['movie','series','xtream_series','jellyfin_series'].includes(c.type));}
-function allVodMovies(){return state.channels.filter(c=>c.type==='movie'||c.type==='movies');}
-function allVodSeries(){return [...state.seriesList,...state.channels.filter(c=>c.type==='serieslive')];}
+function allVodMovies(){return state.channels.filter(c=>c.type==='movie');}
+function allVodSeries(){return state.seriesList;}
 
 function card(ch,opts={}){
   const {posterMode=false,num=0,queueList=null,queueIdx=0}=opts;
@@ -607,14 +610,16 @@ function vodPage(content,isSeries){
 
   if(!customItems.length){
     const previewChips=el('div','chips');
-    order.slice(1,10).forEach(cat=>{
+    order.slice(1,12).forEach(cat=>{
       const b=button(cat,'chip',()=>go('settings'));
       previewChips.append(b);
     });
     content.append(previewChips);
     content.append(empty(
-      isSeries?'لا توجد مسلسلات مضافة حاليًا':'لا توجد أفلام مضافة حاليًا',
-      'اربط سيرفر Jellyfin المجاني الخاص بك، أو أضف اشتراك Xtream Codes أو رابط M3U من الإعدادات ليتم تصنيف مكتبتك تلقائيًا في الأقسام أعلاه.',
+      isSeries?'لا توجد مسلسلات VOD مضافة حاليًا':'لا توجد أفلام أو عروض VOD مضافة حاليًا',
+      isSeries
+        ?'هذه الواجهة مخصصة لمكتبة المسلسلات (قوائم التشغيل عند الطلب فقط — منفصلة تمامًا عن قنوات البث المباشر). اربط Jellyfin أو اشتراك Xtream Codes أو رابط M3U VOD من الإعدادات ليتم تحديثها وتصنيفها تلقائيًا.'
+        :'هذه الواجهة مخصصة لمكتبة الأفلام وعروض المصارعة والبرامج (قوائم التشغيل عند الطلب فقط — منفصلة تمامًا عن قنوات البث المباشر). اربط Jellyfin أو اشتراك Xtream Codes أو رابط M3U VOD من الإعدادات ليتم تحديثها وتصنيفها تلقائيًا.',
       ()=>go('settings'),
       'إضافة مصدر من الإعدادات'
     ));
