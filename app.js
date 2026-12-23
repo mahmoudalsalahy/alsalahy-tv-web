@@ -41,38 +41,6 @@ const BOUQUET_ORDER=[
   '📡 قنوات عامة'
 ];
 
-const SAFE_FILTER='AND format:"MPEG4" AND NOT title:(sex OR porn OR xxx OR erotica OR nude) AND NOT subject:(erotica OR adult OR porn)';
-const VOD_MOVIE_CATS=[
-  {id:'newest',label:'أحدث الإضافات',sort:'addeddate desc',q:`mediatype:movies AND collection:feature_films ${SAFE_FILTER}`},
-  {id:'arabic',label:'أفلام عربية',sort:'downloads desc',q:`mediatype:movies AND (subject:"Egyptian cinema" OR subject:"Arabic film" OR subject:"Arabic movie" OR title:"فيلم") ${SAFE_FILTER}`},
-  {id:'ar_rare',label:'أفلام مصرية وعربية نادرة',sort:'year asc',q:`mediatype:movies AND (subject:"Egyptian cinema" OR subject:"Egypt" OR subject:"Arabic" OR title:"فيلم") AND (subject:classic OR subject:vintage OR subject:archive OR year:[1920 TO 1995]) ${SAFE_FILTER}`},
-  {id:'egypt_bw',label:'🎞️ أفلام بيضاء وسوداء مصرية (1930–1960)',sort:'year asc',q:`mediatype:movies AND (subject:"Egyptian cinema" OR subject:Egypt OR title:"فيلم") AND (year:[1930 TO 1960] OR subject:black-and-white OR subject:"silent film") ${SAFE_FILTER}`},
-  {id:'egypt_golden',label:'✨ سينما مصرية ذهبية نادرة (1960–1980)',sort:'year asc',q:`mediatype:movies AND (subject:"Egyptian cinema" OR subject:Egypt OR title:"فيلم") AND year:[1960 TO 1980] AND (subject:classic OR subject:vintage) ${SAFE_FILTER}`},
-  {id:'egypt_theater',label:'🎭 مسرحيات مصرية مسجلة نادرة',sort:'downloads desc',q:`mediatype:movies AND (subject:"Egyptian theater" OR subject:"Arab theater" OR title:مسرحية OR title:مسرح) AND (subject:Egypt OR subject:Arabic) ${SAFE_FILTER}`},
-  {id:'egypt_cinema_docs',label:'🎬 وثائقيات تاريخ السينما المصرية',sort:'downloads desc',q:`mediatype:movies AND (subject:documentary OR title:"وثائقي") AND (subject:"Egyptian cinema" OR subject:"history of cinema" OR subject:Egypt OR title:سينما) ${SAFE_FILTER}`},
-  {id:'egypt_tv_archive',label:'📺 أفلام نادرة من أرشيف التلفزيون المصري',sort:'year asc',q:`mediatype:movies AND (subject:"Egyptian television" OR subject:"TV archive" OR subject:Maspero OR title:التليفزيون OR title:ماسبيرو) ${SAFE_FILTER}`},
-  {id:'egypt_pioneers',label:'🎬 رواد السينما المصرية (بركات، كامل، فجر، شريف)',sort:'year asc',q:`mediatype:movies AND (subject:"Egyptian cinema" OR title:"فيلم") AND (creator:"Barakat" OR creator:"Kamel" OR creator:"Fagr" OR creator:"Sharif" OR creator:"Chahine" OR creator:"Youssef" OR subject:"Ahmed Badrakhan" OR subject:"Salah Abu Seif" OR subject:"Henry Barakat" OR subject:"Hassan Imam") ${SAFE_FILTER}`},
-  {id:'archival_docs',label:'وثائقيات وتقارير تاريخية نادرة',sort:'downloads desc',q:`mediatype:movies AND (subject:documentary OR subject:history OR subject:"human rights" OR title:"وثائقي") AND (subject:archive OR subject:"middle east" OR subject:arab OR subject:syria OR subject:egypt OR title:"وثائقي") ${SAFE_FILTER}`},
-  {id:'action',label:'أكشن ومغامرة',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND (subject:action OR subject:adventure OR subject:war OR subject:western) ${SAFE_FILTER}`},
-  {id:'drama',label:'دراما',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND subject:drama ${SAFE_FILTER}`},
-  {id:'comedy',label:'كوميدي',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND subject:comedy ${SAFE_FILTER}`},
-  {id:'crime',label:'إثارة وجريمة',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND (subject:crime OR subject:mystery OR subject:thriller OR subject:"film noir") ${SAFE_FILTER}`},
-  {id:'horror',label:'رعب',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND subject:horror ${SAFE_FILTER}`},
-  {id:'scifi',label:'خيال علمي',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND (subject:"sci-fi" OR subject:"science fiction") ${SAFE_FILTER}`},
-  {id:'anime',label:'أنمي وكرتون',sort:'downloads desc',q:`mediatype:movies AND collection:animationandcartoons ${SAFE_FILTER}`},
-  {id:'doc',label:'وثائقيات',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND (subject:documentary OR subject:history) ${SAFE_FILTER}`},
-  {id:'wrestling',label:'مصارعة ورياضة',sort:'downloads desc',q:`mediatype:movies AND (subject:wrestling OR title:wrestling OR title:WWF OR title:WWE OR title:WCW) ${SAFE_FILTER}`},
-  {id:'classics',label:'كلاسيكيات عالمية',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films ${SAFE_FILTER}`}
-];
-const VOD_SERIES_CATS=[
-  {id:'ar_series',label:'مسلسلات عربية',sort:'downloads desc',q:`mediatype:movies AND (title:"مسلسل" OR subject:"Arabic series") ${SAFE_FILTER}`},
-  {id:'ar_newest',label:'أحدث المسلسلات العربية',sort:'addeddate desc',q:`mediatype:movies AND title:"مسلسل" ${SAFE_FILTER}`},
-  {id:'classic_tv',label:'مسلسلات عالمية وكلاسيكية',sort:'downloads desc',q:`mediatype:movies AND collection:classic_tv ${SAFE_FILTER}`},
-  {id:'wrestling_shows',label:'عروض وحلقات المصارعة',sort:'downloads desc',q:`mediatype:movies AND (subject:wrestling OR title:wrestling OR title:RAW OR title:SmackDown) ${SAFE_FILTER}`},
-  {id:'cartoon_series',label:'مسلسلات كرتون وأنمي',sort:'downloads desc',q:`mediatype:movies AND collection:animationandcartoons AND (subject:series OR subject:cartoon OR title:episode) ${SAFE_FILTER}`},
-  {id:'doc_series',label:'سلاسل وثائقية',sort:'downloads desc',q:`mediatype:movies AND (subject:documentary AND (title:episode OR title:series OR title:part)) ${SAFE_FILTER}`}
-];
-
 const SYNC_MS=15*60*1000;
 const $=s=>document.querySelector(s);
 const read=(key,fallback)=>{try{const v=localStorage.getItem(key);return v===null?fallback:JSON.parse(v);}catch(_){return fallback;}};
@@ -131,16 +99,10 @@ const state={
   liveBouquet:'⚽ كرة القدم والرياضة العربية',
   liveQuery:'',
   liveScope:'all',
-  movieCat:'newest',
+  movieCat:'الكل',
   movieQuery:'',
-  movieScope:'all',
-  movieOnline:[],
-  movieOnlineBusy:false,
-  seriesCat:'ar_series',
+  seriesCat:'الكل',
   seriesQuery:'',
-  seriesScope:'all',
-  seriesOnline:[],
-  seriesOnlineBusy:false,
   progQuery:'',
   favQuery:'',
   favorites:new Set(read('favorites',[])),
@@ -150,13 +112,9 @@ const state={
   disabledBuiltins:new Set(read('disabledBuiltins',[])),
   sources:read('sources',[]),
   cache:{},
-  vodCache:{},
-  vodPages:{},
-  vodTotals:{},
   channels:[],
   seriesList:[],
   busy:false,
-  vodBusy:false,
   syncText:'',
   limit:60,
   lastFocus:null,
@@ -218,13 +176,12 @@ function rebuild(){
 function lastSyncTime(){
   let latest=0;
   for(const src of activeSources()){const t=state.cache[sourceKey(src)]?.time||0;if(t>latest)latest=t;}
-  for(const v of Object.values(state.vodCache)){const t=v?.time||0;if(t>latest)latest=t;}
   return latest;
 }
 
 function status(){
   const st=$('#sidebar-status'), mode=$('#modeLabel');
-  if(state.busy||state.vodBusy){
+  if(state.busy){
     st.textContent=state.syncText||'جاري التحديث...';
     if(mode)mode.textContent='جاري جلب التحديثات...';
     return;
@@ -232,77 +189,8 @@ function status(){
   const t=lastSyncTime();
   st.textContent=t?'آخر تحديث '+new Date(t).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}):'جاهز للتحديث';
   const liveCount=liveChannelsAll().length;
-  const vodCount=Object.values(state.vodCache).reduce((a,v)=>a+(v?.items?.length||0),0);
-  if(mode)mode.textContent=`${liveCount} قناة مباشرة • ${vodCount} فيلم ومسلسل`;
-}
-
-/* Internet Archive Open-Source VOD Fetcher */
-function mapArchiveDoc(doc,catLabel,isSeries){
-  const id=String(doc.identifier||'').trim();
-  const title=String(Array.isArray(doc.title)?doc.title[0]:(doc.title||id)).trim();
-  const desc=String(Array.isArray(doc.description)?doc.description[0]:(doc.description||'')).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim().slice(0,260);
-  const year=String(doc.year||'').slice(0,4);
-  return {
-    id:'ia_'+Playlist.stableId(id),archiveId:id,title,year,plot:desc,
-    category:catLabel,group:catLabel,
-    type:isSeries?'archive_series':'archive_movie',
-    logo:`https://archive.org/services/img/${encodeURIComponent(id)}`,
-    urls:[],qualities:[],source:'المكتبة المفتوحة (Archive)'
-  };
-}
-
-async function fetchVodCategory(cat,isSeries,page=1,force=false){
-  const key=(isSeries?'vod_s_':'vod_m_')+cat.id;
-  if(!force&&page===1&&state.vodCache[key]?.items?.length)return state.vodCache[key].items;
-  const url=`https://archive.org/advancedsearch.php?q=${encodeURIComponent(cat.q)}&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description&sort[]=${encodeURIComponent(cat.sort)}&rows=36&page=${page}&output=json`;
-  const data=await requestJson(url);
-  const total=Number(data?.response?.numFound||0);
-  const docs=Array.isArray(data?.response?.docs)?data.response.docs:[];
-  const mapped=docs.filter(d=>d.identifier).map(d=>mapArchiveDoc(d,cat.label,isSeries));
-  const prev=page>1?(state.vodCache[key]?.items||[]):[];
-  const seen=new Set(prev.map(x=>x.id));
-  const merged=[...prev,...mapped.filter(x=>{if(seen.has(x.id))return false;seen.add(x.id);return true;})];
-  const entry={items:merged,total,page,time:Date.now()};
-  state.vodCache[key]=entry;state.vodPages[key]=page;state.vodTotals[key]=total;
-  await CacheDB.put(key,entry);
-  return merged;
-}
-
-async function syncVodDefaults(manual=false){
-  if(state.vodBusy)return;
-  state.vodBusy=true;state.syncText='تحديث الأفلام والمسلسلات...';status();$('#refresh').textContent='…';
-  let ok=0;
-  await Promise.all([
-    ...VOD_MOVIE_CATS.slice(0,5).map(c=>fetchVodCategory(c,false,1,true).then(()=>ok++).catch(()=>{})),
-    ...VOD_SERIES_CATS.slice(0,4).map(c=>fetchVodCategory(c,true,1,true).then(()=>ok++).catch(()=>{}))
-  ]);
-  state.vodBusy=false;state.syncText='';status();$('#refresh').textContent='↻';
-  if($('#modal').classList.contains('hidden'))render(false);
-  if(manual)toast(ok?`تم تحديث ${ok} أقسام من مكتبة الأفلام والمسلسلات`:'تعذر تحديث المكتبة، تحقق من الإنترنت');
-}
-
-async function ensureVodCategory(cat,isSeries,page=1,force=false){
-  const key=(isSeries?'vod_s_':'vod_m_')+cat.id;
-  if(!force&&page===1&&state.vodCache[key]?.items?.length)return;
-  state.vodBusy=true;state.syncText=`تحميل ${cat.label}...`;status();
-  try{await fetchVodCategory(cat,isSeries,page,force);if(force)toast(`تم تحديث قسم: ${cat.label}`);}
-  catch(_){if(force)toast('تعذر تحديث القسم، تحقق من الاتصال');}
-  finally{state.vodBusy=false;state.syncText='';status();if($('#modal').classList.contains('hidden'))render(false);}
-}
-
-async function resolveArchiveVideos(archiveId){
-  const data=await requestJson(`https://archive.org/metadata/${encodeURIComponent(archiveId)}/files`);
-  const files=Array.isArray(data?.result)?data.result:[];
-  const mp4s=files.filter(f=>f.name&&/\.mp4$/i.test(f.name)&&!/\.ia\.mp4$/i.test(f.name));
-  const pool=mp4s.length?mp4s:files.filter(f=>f.name&&/\.mp4$/i.test(f.name));
-  const names=new Set(pool.map(f=>f.name));
-  const clean=pool.filter(f=>!(/_512kb\.mp4$/i.test(f.name)&&names.has(f.name.replace(/_512kb\.mp4$/i,'.mp4'))));
-  clean.sort((a,b)=>String(a.name).localeCompare(String(b.name),undefined,{numeric:true}));
-  return clean.map((f,idx)=>{
-    const cleanName=String(f.name).split('/').pop().replace(/\.mp4$/i,'').replace(/[_]+/g,' ').trim();
-    const encodedPath=String(f.name).split('/').map(encodeURIComponent).join('/');
-    return {title:cleanName||`جزء ${idx+1}`,url:`https://archive.org/download/${encodeURIComponent(archiveId)}/${encodedPath}`};
-  });
+  const vodCount=allVodMovies().length+allVodSeries().length;
+  if(mode)mode.textContent=vodCount?`${liveCount} قناة مباشرة • ${vodCount} فيلم ومسلسل`:`${liveCount} قناة مباشرة`;
 }
 
 /* Xtream Codes API fetcher */
@@ -388,7 +276,6 @@ async function sync(manual=false){
   if($('#modal').classList.contains('hidden'))render(false);
   if(manual){
     toast(ok?`تم تحديث ${ok} باقة بث مباشر (${liveChannelsAll().length} قناة)`:'تعذر تحديث البث المباشر');
-    syncVodDefaults(true);
   }
 }
 
@@ -419,24 +306,14 @@ function toggleFavorite(ch){
 }
 
 function liveChannelsAll(){return state.channels.filter(c=>!['movie','series','xtream_series'].includes(c.type));}
-function allVodMovies(){
-  const custom=state.channels.filter(c=>c.type==='movie');
-  const open=VOD_MOVIE_CATS.flatMap(c=>state.vodCache['vod_m_'+c.id]?.items||[]);
-  const seen=new Set();
-  return [...custom,...open].filter(x=>{if(seen.has(x.id))return false;seen.add(x.id);return true;});
-}
-function allVodSeries(){
-  const open=VOD_SERIES_CATS.flatMap(c=>state.vodCache['vod_s_'+c.id]?.items||[]);
-  const seen=new Set();
-  return [...state.seriesList,...open].filter(x=>{if(seen.has(x.id))return false;seen.add(x.id);return true;});
-}
+function allVodMovies(){return state.channels.filter(c=>c.type==='movie');}
+function allVodSeries(){return state.seriesList;}
 
 function card(ch,opts={}){
   const {posterMode=false,num=0,queueList=null,queueIdx=0}=opts;
   const cls=posterMode?'channel poster-card':'channel';
   const onClick=()=>{
     if(ch.type==='series_group'||ch.type==='xtream_series')openSeries(ch);
-    else if(ch.type==='archive_movie'||ch.type==='archive_series')openArchiveItem(ch);
     else details(ch,queueList,queueIdx);
   };
   const b=button('',cls,onClick);
@@ -537,131 +414,65 @@ function livePage(content){
   drawLive();
 }
 
-/* ==================== 2. MOVIES & SERIES ISOLATED VOD VIEWS ==================== */
-const vodSearchTimers={movie:null,series:null};
-async function runScopedVodSearch(q,isSeries,catDef,scope){
-  if(!q||q.length<2){
-    if(isSeries){state.seriesOnline=[];state.seriesOnlineBusy=false;}else{state.movieOnline=[];state.movieOnlineBusy=false;}
-    return;
-  }
-  if(isSeries)state.seriesOnlineBusy=true;else state.movieOnlineBusy=true;
-  try{
-    const safeQ=q.replace(/["()]/g,' ').trim();
-    const baseScope=scope==='cat'&&catDef
-      ? `(${catDef.q})`
-      : (isSeries
-          ? `(mediatype:movies AND (collection:classic_tv OR title:"مسلسل" OR subject:series OR subject:wrestling OR collection:animationandcartoons) ${SAFE_FILTER})`
-          : `(mediatype:movies AND (collection:feature_films OR subject:"Egyptian cinema" OR subject:"Arabic film" OR title:"فيلم" OR subject:wrestling) ${SAFE_FILTER})`);
-    const query=`${baseScope} AND (title:("${safeQ}") OR subject:("${safeQ}"))`;
-    const url=`https://archive.org/advancedsearch.php?q=${encodeURIComponent(query)}&fl[]=identifier&fl[]=title&fl[]=year&fl[]=description&sort[]=downloads+desc&rows=24&page=1&output=json`;
-    const data=await requestJson(url);
-    const docs=Array.isArray(data?.response?.docs)?data.response.docs:[];
-    const label=isSeries?'نتائج المسلسلات (أونلاين)':'نتائج الأفلام (أونلاين)';
-    const mapped=docs.filter(d=>d.identifier).map(d=>mapArchiveDoc(d,label,isSeries));
-    if(isSeries)state.seriesOnline=mapped;else state.movieOnline=mapped;
-  }catch(_){if(isSeries)state.seriesOnline=[];else state.movieOnline=[];}
-  finally{
-    if(isSeries)state.seriesOnlineBusy=false;else state.movieOnlineBusy=false;
-    if((isSeries&&state.page==='series')||(!isSeries&&state.page==='movies'))render(false);
-  }
-}
-
+/* ==================== 2. MOVIES & SERIES VOD VIEWS (USER SOURCES ONLY) ==================== */
 function vodPage(content,isSeries){
-  const defs=isSeries?VOD_SERIES_CATS:VOD_MOVIE_CATS;
-  const activeId=isSeries?state.seriesCat:state.movieCat;
+  const customItems=isSeries?allVodSeries():allVodMovies();
   const curQuery=isSeries?state.seriesQuery:state.movieQuery;
-  const curScope=isSeries?state.seriesScope:state.movieScope;
-  const customItems=isSeries?state.seriesList:state.channels.filter(c=>c.type==='movie');
-  const activeDef=defs.find(d=>d.id===activeId)||defs[0];
+  const activeCat=isSeries?state.seriesCat:state.movieCat;
 
   const topBar=el('div','vod-toolbar '+(isSeries?'series-theme':'movies-theme'));
   topBar.append(
-    el('span','vod-note',isSeries?'▤ مكتبة المسلسلات والعروض عند الطلب (VOD)':'▣ مكتبة الأفلام والمصارعة عند الطلب (VOD)'),
-    button(isSeries?'↻ تحديث مكتبة المسلسلات':'↻ تحديث مكتبة الأفلام','primary',()=>{
-      if(activeId==='custom'){sync(true);return;}
-      ensureVodCategory(activeDef,isSeries,1,true);
-    })
+    el('span','vod-note',isSeries?`▤ مكتبة المسلسلات (${customItems.length})`:`▣ مكتبة الأفلام (${customItems.length})`),
+    button('+ إضافة مصدر','primary',()=>go('settings'))
   );
   content.append(topBar);
 
+  if(!customItems.length){
+    content.append(empty(
+      isSeries?'لا توجد مسلسلات حاليًا':'لا توجد أفلام حاليًا',
+      isSeries
+        ?'أضف اشتراك Xtream Codes أو رابط M3U من الإعدادات لعرض مكتبة المسلسلات الخاصة بك.'
+        :'أضف اشتراك Xtream Codes أو رابط M3U من الإعدادات لعرض مكتبة الأفلام الخاصة بك.',
+      ()=>go('settings'),
+      'الانتقال إلى الإعدادات'
+    ));
+    return;
+  }
+
   const searchBar=el('div','section-search');
   const inp=el('input','focusable');
-  inp.placeholder=isSeries
-    ?(curScope==='cat'?`ابحث داخل (${activeDef.label})...`:'ابحث في جميع المسلسلات فقط (عربي أو إنجليزي)...')
-    :(curScope==='cat'?`ابحث داخل (${activeDef.label})...`:'ابحث في جميع الأفلام والمصارعة فقط (عربي أو إنجليزي)...');
+  inp.placeholder=isSeries?'ابحث في المسلسلات...':'ابحث في الأفلام...';
   inp.value=curQuery;inp.autocomplete='off';
-  const scopeBtn=button(
-    curScope==='cat'?'النطاق: القسم الحالي':(isSeries?'النطاق: كل المسلسلات':'النطاق: كل الأفلام'),
-    'scope-btn'+(curScope==='cat'?' active':''),
-    ()=>{if(isSeries)state.seriesScope=curScope==='cat'?'all':'cat';else state.movieScope=curScope==='cat'?'all':'cat';render(false);}
-  );
-  searchBar.append(inp,scopeBtn);
+  searchBar.append(inp);
   content.append(searchBar);
 
-  const chipRow=el('div','chips');
-  if(customItems.length){
-    chipRow.append(button(`من اشتراكاتي (${customItems.length})`,'chip'+(activeId==='custom'?' active':''),()=>{
-      if(isSeries)state.seriesCat='custom';else state.movieCat='custom';render(false);
-    }));
+  const cats=['الكل',...Array.from(new Set(customItems.map(x=>x.category).filter(Boolean)))];
+  const selectedCat=cats.includes(activeCat)?activeCat:'الكل';
+  if(cats.length>2){
+    const chipRow=el('div','chips');
+    cats.forEach(cat=>{
+      chipRow.append(button(cat,'chip'+(selectedCat===cat?' active':''),()=>{
+        if(isSeries)state.seriesCat=cat;else state.movieCat=cat;
+        state.limit=60;render(false);
+      }));
+    });
+    content.append(chipRow);
   }
-  defs.forEach(def=>{
-    const key=(isSeries?'vod_s_':'vod_m_')+def.id;
-    const total=state.vodTotals[key]||state.vodCache[key]?.total||0;
-    const label=total?`${def.label} (${total.toLocaleString('ar-EG')})`:def.label;
-    chipRow.append(button(label,'chip'+(activeId===def.id?' active':''),()=>{
-      if(isSeries)state.seriesCat=def.id;else state.movieCat=def.id;render(false);
-      ensureVodCategory(def,isSeries,1,false);
-    }));
-  });
-  content.append(chipRow);
 
   const body=el('div');content.append(body);
-
   function drawVod(){
     body.replaceChildren();
     const q=Playlist.norm(isSeries?state.seriesQuery:state.movieQuery);
-    if(q){
-      const localPool=curScope==='cat'
-        ?(activeId==='custom'?customItems:(state.vodCache[(isSeries?'vod_s_':'vod_m_')+activeId]?.items||[]))
-        :(isSeries?allVodSeries():allVodMovies());
-      const localHits=localPool.filter(c=>Playlist.norm(c.title+' '+c.category+' '+(c.year||'')).includes(q));
-      const onlineHits=isSeries?state.seriesOnline:state.movieOnline;
-      const onlineBusy=isSeries?state.seriesOnlineBusy:state.movieOnlineBusy;
-      const seen=new Set(localHits.map(x=>x.id));
-      const combined=[...localHits,...onlineHits.filter(x=>!seen.has(x.id))];
-      body.append(section(isSeries?'نتائج البحث في المسلسلات':'نتائج البحث في الأفلام',onlineBusy?'جاري البحث أونلاين...':`${combined.length} نتيجة`));
-      if(combined.length)body.append(grid(combined,{posterMode:true}));
-      else if(!onlineBusy)body.append(empty('لا توجد نتائج','جرّب كلمة بحث أخرى أو بدّل النطاق ليشمل كل المكتبة.'));
-      return;
-    }
-    if(activeId==='custom'){
-      body.append(section(isSeries?'مسلسلات اشتراكاتي':'أفلام اشتراكاتي',customItems.length+' عنصر'));
-      body.append(grid(customItems.slice(0,state.limit),{posterMode:true}));
-      if(customItems.length>state.limit)body.append(button('عرض المزيد','secondary',()=>{state.limit+=60;drawVod();}));
-      return;
-    }
-    const key=(isSeries?'vod_s_':'vod_m_')+activeDef.id;
-    const cached=state.vodCache[key];
-    const items=cached?.items||[], total=cached?.total||0, page=cached?.page||1;
-    body.append(section(activeDef.label,total?`${items.length} من ${total.toLocaleString('ar-EG')} متاح`:(state.vodBusy?'جاري التحميل...':'')));
-    if(!items.length){
-      if(!state.vodBusy)ensureVodCategory(activeDef,isSeries,1,false);
-      body.append(empty(state.vodBusy?'جاري تحميل القسم...':'اضغط لتحميل هذا القسم','يتم جلب الأفلام والمسلسلات مباشرة من المكتبة المفتوحة المصدر.',()=>ensureVodCategory(activeDef,isSeries,1,true),'تحميل الآن'));
-      return;
-    }
-    body.append(grid(items,{posterMode:true}));
-    if(total>items.length){
-      body.append(button(state.vodBusy?'جاري تحميل المزيد...':`تحميل المزيد من ${activeDef.label} (${(total-items.length).toLocaleString('ar-EG')} متبقي)`,'secondary',()=>ensureVodCategory(activeDef,isSeries,page+1,true)));
-    }
+    let pool=selectedCat==='الكل'?customItems:customItems.filter(x=>x.category===selectedCat);
+    if(q)pool=pool.filter(c=>Playlist.norm(c.title+' '+c.category+' '+(c.year||'')).includes(q));
+    body.append(section(q?(isSeries?'نتائج البحث في المسلسلات':'نتائج البحث في الأفلام'):selectedCat,pool.length+' عنصر'));
+    if(!pool.length){body.append(empty('لا توجد نتائج','جرّب كلمة بحث أخرى.'));return;}
+    body.append(grid(pool.slice(0,state.limit),{posterMode:true}));
+    if(pool.length>state.limit)body.append(button('عرض المزيد','secondary',()=>{state.limit+=60;drawVod();}));
   }
   inp.addEventListener('input',()=>{
-    const val=inp.value;
-    if(isSeries)state.seriesQuery=val;else state.movieQuery=val;
-    drawVod();
-    const tKey=isSeries?'series':'movie';
-    clearTimeout(vodSearchTimers[tKey]);
-    if(val.trim().length>=2)vodSearchTimers[tKey]=setTimeout(()=>runScopedVodSearch(val.trim(),isSeries,activeDef,curScope),450);
-    else if(isSeries)state.seriesOnline=[];else state.movieOnline=[];
+    if(isSeries)state.seriesQuery=inp.value;else state.movieQuery=inp.value;
+    state.limit=60;drawVod();
   });
   drawVod();
 }
@@ -724,8 +535,8 @@ function home(content){
   const stats=el('div','stat-grid');
   [
     ['live','◉','البث المباشر',liveAll.length+' قناة • باقات مرتبة'],
-    ['movies','▣','مكتبة الأفلام',allVodMovies().length?allVodMovies().length+'+ فيلم ومصارعة':'آلاف الأفلام VOD'],
-    ['series','▤','مكتبة المسلسلات',allVodSeries().length?allVodSeries().length+'+ مسلسل':'آلاف المسلسلات VOD'],
+    ['movies','▣','مكتبة الأفلام',allVodMovies().length?allVodMovies().length+' فيلم':'من اشتراكاتك الخاصة'],
+    ['series','▤','مكتبة المسلسلات',allVodSeries().length?allVodSeries().length+' مسلسل':'من اشتراكاتك الخاصة'],
     ['favorites','♡','المفضلة',state.favorites.size+' عنصر محفوظ']
   ].forEach(([pg,ico,name,meta])=>{
     const s=button('','stat-card',()=>go(pg));
@@ -840,7 +651,7 @@ const WebPlayer=(()=>{
       hls.loadSource(url);
       hls.attachMedia(v);
       hls.on(window.Hls.Events.MANIFEST_PARSED,()=>{loadEl().classList.add('hidden');v.play().catch(()=>{});});
-      hls.on(window.Hls.Events.ERROR,(_,data)=>
+      hls.on(window.Hls.Events.ERROR,(_,data)=>{
         if(!data.fatal)return;
         if(data.type===window.Hls.ErrorTypes.MEDIA_ERROR&&mediaRetries<3){
           mediaRetries++;hls.recoverMediaError();return;
@@ -989,34 +800,6 @@ function details(ch,queueList=null,queueIdx=0){
   d.append(ac);ac.querySelector('button')?.focus();
 }
 
-async function openArchiveItem(item){
-  const sub=[item.category,item.year,item.source].filter(Boolean).join(' • ');
-  const d=openDialog(item.title,sub);
-  d.classList.add('dialog-wide');
-  if(item.plot)d.append(el('p','series-plot',item.plot));
-  const body=el('div','series-body');body.append(el('p','','جاري تجهيز ملفات الفيديو (MP4) للتشغيل...'));d.append(body);
-  const foot=el('div','actions');
-  const fav=button(state.favorites.has(item.id)?'إزالة من المفضلة':'♡ إضافة للمفضلة','secondary',()=>{
-    toggleFavorite(item);toast('تم تحديث المفضلة');
-    fav.textContent=state.favorites.has(item.id)?'إزالة من المفضلة':'♡ إضافة للمفضلة';
-  });
-  foot.append(fav,button('رجوع','secondary',closeDialog));d.append(foot);
-  try{
-    const videos=await resolveArchiveVideos(item.archiveId);
-    body.replaceChildren();
-    if(!videos.length){body.append(el('p','','لم يتم العثور على ملف MP4 مباشر لهذا العنصر.'));foot.querySelector('button')?.focus();return;}
-    if(videos.length===1){
-      const playBtn=button('▶  تشغيل الفيلم الآن (MP4)','primary',()=>play({...item,urls:[videos[0].url],qualities:['MP4']},0,null,0,true));
-      body.append(playBtn);playBtn.focus();
-    }else{
-      body.append(el('p','',`يحتوي هذا العنصر على ${videos.length} حلقة / جزء جاهز للتشغيل:`));
-      const list=el('div','episode-list');
-      videos.forEach((v,idx)=>list.append(button(`▶  ${idx+1}. ${v.title}`,'episode-btn',()=>play({...item,id:item.id+'_p'+idx,title:`${item.title} - ${v.title}`,urls:[v.url],qualities:['MP4']},0,null,0,true))));
-      body.append(list);list.querySelector('button')?.focus();
-    }
-  }catch(_){body.replaceChildren(el('p','','تعذر الاتصال بالمكتبة المفتوحة. تأكد من الإنترنت وحاول مرة أخرى.'));foot.querySelector('button')?.focus();}
-}
-
 async function openSeries(ser){
   const d=openDialog(ser.title,[ser.category,ser.source,ser.rating?'★ '+ser.rating:''].filter(Boolean).join(' • '));
   d.classList.add('dialog-wide');
@@ -1080,12 +863,11 @@ function play(ch,qIdx=0,queueList=null,queueIdx=0,isVod=false){
 
 /* ==================== 7. SETTINGS ==================== */
 function settings(content){
-  content.append(section('تحديث القنوات ومكتبة الأفلام والمسلسلات','تحديث تلقائي عند الفتح أو يدويًا في أي وقت'));
+  content.append(section('تحديث القنوات والمصادر','تحديث تلقائي عند الفتح أو يدويًا في أي وقت'));
   const syncPanel=el('div','panel');
   const syncActions=el('div','actions');
   syncActions.append(
-    button('↻ تحديث باقات البث المباشر','primary',()=>sync(true)),
-    button('↻ تحديث مكتبة الأفلام والمسلسلات (VOD)','secondary',()=>syncVodDefaults(true))
+    button('↻ تحديث باقات البث المباشر','primary',()=>sync(true))
   );
   syncPanel.append(syncActions);content.append(syncPanel);
 
@@ -1222,12 +1004,24 @@ async function boot(){
   const allCached=await CacheDB.getAll();
   for(const [k,v] of Object.entries(allCached)){
     if(k.startsWith('vod_m_')||k.startsWith('vod_s_')){
-      state.vodCache[k]=v;if(v?.total)state.vodTotals[k]=v.total;if(v?.page)state.vodPages[k]=v.page;
+      CacheDB.del(k).catch(()=>{});
     }else state.cache[k]=v;
   }
+  const cleanFav=[...state.favorites].filter(id=>!String(id).startsWith('ia_'));
+  if(cleanFav.length!==state.favorites.size){
+    state.favorites=new Set(cleanFav);
+    for(const k of Object.keys(state.favItems))if(k.startsWith('ia_'))delete state.favItems[k];
+    write('favorites',cleanFav);write('favItems',state.favItems);
+  }
+  const cleanRec=state.recent.filter(id=>!String(id).startsWith('ia_'));
+  if(cleanRec.length!==state.recent.length){
+    state.recent=cleanRec;
+    for(const k of Object.keys(state.recentItems))if(k.startsWith('ia_'))delete state.recentItems[k];
+    write('recent',cleanRec);write('recentItems',state.recentItems);
+  }
   rebuild();render(false);
-  setTimeout(()=>{sync(false);syncVodDefaults(false);},120);
+  setTimeout(()=>sync(false),120);
   setInterval(()=>sync(false),SYNC_MS);
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastSyncTime()>SYNC_MS){sync(false);syncVodDefaults(false);}});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-lastSyncTime()>SYNC_MS)sync(false);});
 }
 boot();
