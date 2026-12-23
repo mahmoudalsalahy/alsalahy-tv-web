@@ -483,7 +483,7 @@ const WebPlayer=(()=>{
     }
     const qCnt=item.urls.length>1?` (${qualIdx+1}/${item.urls.length})`:'';
     metaEl().textContent=[item.category,`المحرك: ${engineShortLabel(activeEngine)}`,`الجودة: ${ql}${qCnt}`].filter(Boolean).join(' • ');
-    hintEl().textContent=`${queue.length>1?'▲▼ تغيير القناة • ':''}◀▶ تغيير الجودة • نقرتان: ملء الشاشة • Esc إغلاق`;
+    hintEl().textContent=`${queue.length>1?'اسحب ▲▼ أو اضغط الأسهم لتغيير القناة • ':''}◀▶ للجودة • نقرتان: ملء الشاشة • Esc إغلاق`;
     $('#btnPrevCh').classList.toggle('hidden',queue.length<=1);
     $('#btnNextCh').classList.toggle('hidden',queue.length<=1);
     const hasQual=(item.urls.length>1)||(hls&&hls.levels&&hls.levels.length>1);
@@ -611,8 +611,21 @@ const WebPlayer=(()=>{
     v.addEventListener('error',()=>{if(!isOpen())return;if(!tryNextQuality()){loadEl().classList.add('hidden');errEl().textContent='تعذر تشغيل الرابط الحالي. جرّب تبديل المحرك.';errEl().classList.remove('hidden');}});
     v.addEventListener('dblclick',toggleFull);
     v.addEventListener('touchend',ev=>{const now=Date.now();if(now-lastTap<300){ev.preventDefault();toggleFull();}lastTap=now;},{passive:false});
+    let touchStartY=0, touchStartX=0;
     layer().addEventListener('mousemove',showHeader);
-    layer().addEventListener('touchstart',showHeader,{passive:true});
+    layer().addEventListener('touchstart',ev=>{
+      showHeader();
+      if(ev.touches?.length===1){touchStartY=ev.touches[0].clientY;touchStartX=ev.touches[0].clientX;}
+    },{passive:true});
+    layer().addEventListener('touchend',ev=>{
+      if(!isOpen()||!ev.changedTouches?.length)return;
+      const dy=ev.changedTouches[0].clientY-touchStartY;
+      const dx=ev.changedTouches[0].clientX-touchStartX;
+      if(Math.abs(dy)>65&&Math.abs(dy)>Math.abs(dx)*1.3){
+        if(dy<0)stepChannel(1);
+        else stepChannel(-1);
+      }
+    },{passive:true});
     $('#btnClosePlayer').addEventListener('click',close);
     $('#btnPrevCh').addEventListener('click',()=>stepChannel(-1));
     $('#btnNextCh').addEventListener('click',()=>stepChannel(1));
@@ -785,8 +798,8 @@ clock();setInterval(clock,30000);
 document.addEventListener('keydown',ev=>{
   if(WebPlayer.isOpen()){
     if(ev.key==='Escape'){ev.preventDefault();WebPlayer.close();return;}
-    if(ev.key==='ArrowUp'){ev.preventDefault();WebPlayer.stepChannel(1);return;}
-    if(ev.key==='ArrowDown'){ev.preventDefault();WebPlayer.stepChannel(-1);return;}
+    if(ev.key==='ArrowUp'||ev.key==='ChannelUp'||ev.key==='PageUp'){ev.preventDefault();WebPlayer.stepChannel(1);return;}
+    if(ev.key==='ArrowDown'||ev.key==='ChannelDown'||ev.key==='PageDown'){ev.preventDefault();WebPlayer.stepChannel(-1);return;}
     if(ev.key==='ArrowRight'){ev.preventDefault();WebPlayer.stepQuality(1);return;}
     if(ev.key==='ArrowLeft'){ev.preventDefault();WebPlayer.stepQuality(-1);return;}
     return;
