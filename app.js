@@ -41,6 +41,24 @@ const BOUQUET_ORDER=[
   '📡 قنوات عامة'
 ];
 
+const MOVIE_CAT_ORDER=[
+  'الكل','أحدث الإضافات','أفلام عربية','أجنبية','كلاسيكيات','أكشن','دراما',
+  'كوميدي','إثارة وجريمة','رعب','خيال علمي','رومانسي','عائلي وأنمي','وثائقي','تركية','آسيوية','أفلام متنوعة'
+];
+const SERIES_CAT_ORDER=[
+  'الكل','أحدث الإضافات','رمضان','مسلسلات عربية','تركية','أجنبية','آسيوية',
+  'عائلي وأنمي','دراما','كوميدي','أكشن','إثارة وجريمة','وثائقي','مسلسلات متنوعة'
+];
+
+function normalizeVodCategory(rawCat,title,isSeries){
+  const mapped=Playlist.category(rawCat||'',isSeries?'series':'movie',title||'','','');
+  if(isSeries&&mapped==='أفلام عربية')return 'مسلسلات عربية';
+  if(isSeries&&mapped==='أفلام متنوعة')return 'مسلسلات متنوعة';
+  if(!isSeries&&mapped==='مسلسلات عربية')return 'أفلام عربية';
+  if(!isSeries&&mapped==='مسلسلات متنوعة')return 'أفلام متنوعة';
+  return mapped;
+}
+
 const SYNC_MS=15*60*1000;
 const $=s=>document.querySelector(s);
 const read=(key,fallback)=>{try{const v=localStorage.getItem(key);return v===null?fallback:JSON.parse(v);}catch(_){return fallback;}};
@@ -111,6 +129,8 @@ const state={
   recentItems:read('recentItems',{}),
   disabledBuiltins:new Set(read('disabledBuiltins',[])),
   sources:read('sources',[]),
+  tmdbKey:read('tmdbKey',''),
+  tmdbCache:{},
   cache:{},
   channels:[],
   seriesList:[],
@@ -142,7 +162,11 @@ function activeSources(){
   const custom=state.sources.map(s=>({kind:s.kind||'m3u',id:s.id||s.url,...s}));
   return [...builtins,...custom];
 }
-function sourceKey(src){return src.kind==='xtream'?'xtream:'+src.id:src.url;}
+function sourceKey(src){
+  if(src.kind==='xtream')return 'xtream:'+src.id;
+  if(src.kind==='jellyfin')return 'jellyfin:'+src.id;
+  return src.url;
+}
 
 function rebuild(){
   const merged=new Map();
@@ -169,7 +193,7 @@ function rebuild(){
     }
   }
   state.channels=Array.from(merged.values());
-  const rawSeries=state.channels.filter(c=>c.type==='series'||c.type==='xtream_series');
+  const rawSeries=state.channels.filter(c=>c.type==='series'||c.type==='xtream_series'||c.type==='jellyfin_series');
   state.seriesList=Playlist.groupSeries(rawSeries);
 }
 
@@ -253,6 +277,66 @@ async function fetchXtreamSource(src){
   return items;
 }
 
+/* Jellyfin Media Server API fetcher (100% free & open-source) */
+async function fetchJellyfinSource(src){
+  const base=xtreamBase(src.server), key=encodeURIComponent(src.apiKey);
+  const url=`${base}/Items?IncludeItemTypes=Movie,Series&Recursive=true&Fields=Overview,Genres,ProductionYear,CommunityRating,DateCreated&Limit=500&api_key=${key}`;
+  const data=await requestJson(url);
+  const rows=Array.isArray(data?.Items)?data.Items:[];
+  const items=[];
+  for(const it of rows){
+    if(!it?.Id)continue;
+    const isSer=it.Type==='Series';
+    const rawGenre=Array.isArray(it.Genres)&&it.Genres.length?it.Genres.join(' '):'';
+    const title=String(it.Name||(isSer?'مسلسل':'فيلم')).trim();
+    const cat=normalizeVodCategory(rawGenre,title,isSer);
+    const logo=`${base}/Items/${encodeURIComponent(it.Id)}/Images/Primary?maxWidth=400&api_key=${key}`;
+    const year=it.ProductionYear?String(it.ProductionYear):'';
+    const rating=it.CommunityRating?Number(it.CommunityRating).toFixed(1):'';
+    const plot=String(it.Overview||'').slice(0,320);
+    if(isSer){
+      items.push({
+        id:'jfs_'+Playlist.stableId(src.id+'|'+it.Id),title,group:rawGenre||cat,category:cat,
+        type:'jellyfin_series',logo,rating,plot,year,addedAt:it.DateCreated||'',
+        seriesId:String(it.Id),jellyfinSourceId:src.id,urls:[],qualities:[],source:src.name
+      });
+    }else{
+      items.push({
+        id:'jfm_'+Playlist.stableId(src.id+'|'+it.Id),title,group:rawGenre||cat,category:cat,
+        type:'movie',logo,rating,plot,year,addedAt:it.DateCreated||'',
+        urls:[`${base}/Videos/${encodeURIComponent(it.Id)}/stream?static=true&api_key=${key}`],
+        qualities:['VOD'],source:src.name
+      });
+    }
+  }
+  if(!items.length)throw Error('لم يتم العثور على أفلام أو مسلسلات في سيرفر Jellyfin');
+  return items;
+}
+
+/* Free TMDB Arabic Metadata Enrichment (optional user API key) */
+async function fetchTmdbMeta(title,isSeries){
+  const key=String(state.tmdbKey||'').trim();
+  if(!key||!title)return null;
+  const clean=Playlist.cleanTitle(title).replace(/\b(19|20)\d{2}\b/g,'').trim();
+  if(!clean)return null;
+  const cacheKey=(isSeries?'tv:':'mv:')+Playlist.norm(clean);
+  if(cacheKey in state.tmdbCache)return state.tmdbCache[cacheKey];
+  try{
+    const ep=isSeries?'tv':'movie';
+    const url=`https://api.themoviedb.org/3/search/${ep}?api_key=${encodeURIComponent(key)}&language=ar&query=${encodeURIComponent(clean)}`;
+    const data=await requestJson(url);
+    const hit=Array.isArray(data?.results)&&data.results[0]?data.results[0]:null;
+    const out=hit?{
+      poster:hit.poster_path?`https://image.tmdb.org/t/p/w500${hit.poster_path}`:'',
+      plot:hit.overview||'',
+      rating:hit.vote_average?Number(hit.vote_average).toFixed(1):'',
+      year:String(hit.release_date||hit.first_air_date||'').slice(0,4)
+    }:null;
+    state.tmdbCache[cacheKey]=out;
+    return out;
+  }catch(_){return null;}
+}
+
 async function sync(manual=false){
   if(state.busy)return;
   state.busy=true;state.syncText='جاري تحديث القنوات...';status();$('#refresh').textContent='…';
@@ -261,7 +345,9 @@ async function sync(manual=false){
   for(let i=0;i<list.length;i+=5){
     await Promise.all(list.slice(i,i+5).map(async src=>{
       try{
-        const channels=src.kind==='xtream'?await fetchXtreamSource(src):Playlist.parse(await request(src.url),src.url,src.name);
+        const channels=src.kind==='xtream'
+          ?await fetchXtreamSource(src)
+          :(src.kind==='jellyfin'?await fetchJellyfinSource(src):Playlist.parse(await request(src.url),src.url,src.name));
         if(!channels.length)throw Error('قائمة فارغة');
         const entry={channels,time:Date.now()};
         state.cache[sourceKey(src)]=entry;
@@ -292,8 +378,8 @@ function logo(node,ch){
 }
 
 function typeLabel(ch){
-  if(ch.type==='archive_movie'||ch.type==='movie')return ch.year?`فيلم • ${ch.year}`:'فيلم VOD';
-  if(ch.type==='archive_series'||ch.type==='xtream_series')return ch.year?`مسلسل • ${ch.year}`:'مسلسل VOD';
+  if(ch.type==='movie')return ch.year?`فيلم • ${ch.year}`:'فيلم VOD';
+  if(ch.type==='xtream_series'||ch.type==='jellyfin_series')return ch.year?`مسلسل • ${ch.year}`:'مسلسل VOD';
   if(ch.type==='series_group')return `${ch.seasonCount||1} موسم • ${ch.episodeCount||0} حلقة`;
   if(ch.type==='series')return ch.episode?`موسم ${ch.season||1} • حلقة ${ch.episode}`:'حلقة';
   return ch.urls?.length>1?`${ch.urls.length} جودات`:(ch.qualities?.[0]||'بث مباشر');
@@ -305,7 +391,7 @@ function toggleFavorite(ch){
   write('favorites',[...state.favorites]);write('favItems',state.favItems);
 }
 
-function liveChannelsAll(){return state.channels.filter(c=>!['movie','series','xtream_series'].includes(c.type));}
+function liveChannelsAll(){return state.channels.filter(c=>!['movie','series','xtream_series','jellyfin_series'].includes(c.type));}
 function allVodMovies(){return state.channels.filter(c=>c.type==='movie');}
 function allVodSeries(){return state.seriesList;}
 
@@ -313,7 +399,7 @@ function card(ch,opts={}){
   const {posterMode=false,num=0,queueList=null,queueIdx=0}=opts;
   const cls=posterMode?'channel poster-card':'channel';
   const onClick=()=>{
-    if(ch.type==='series_group'||ch.type==='xtream_series')openSeries(ch);
+    if(ch.type==='series_group'||ch.type==='xtream_series'||ch.type==='jellyfin_series')openSeries(ch);
     else details(ch,queueList,queueIdx);
   };
   const b=button('',cls,onClick);
@@ -414,27 +500,35 @@ function livePage(content){
   drawLive();
 }
 
-/* ==================== 2. MOVIES & SERIES VOD VIEWS (USER SOURCES ONLY) ==================== */
+/* ==================== 2. MOVIES & SERIES VOD VIEWS (SMART ARABIC CATEGORIES + USER SOURCES) ==================== */
 function vodPage(content,isSeries){
-  const customItems=isSeries?allVodSeries():allVodMovies();
+  const customItems=(isSeries?allVodSeries():allVodMovies()).map(item=>({
+    ...item,
+    category:normalizeVodCategory(item.category||item.group,item.title,isSeries)
+  }));
   const curQuery=isSeries?state.seriesQuery:state.movieQuery;
   const activeCat=isSeries?state.seriesCat:state.movieCat;
+  const order=isSeries?SERIES_CAT_ORDER:MOVIE_CAT_ORDER;
 
   const topBar=el('div','vod-toolbar '+(isSeries?'series-theme':'movies-theme'));
   topBar.append(
     el('span','vod-note',isSeries?`▤ مكتبة المسلسلات (${customItems.length})`:`▣ مكتبة الأفلام (${customItems.length})`),
-    button('+ إضافة مصدر','primary',()=>go('settings'))
+    button('+ إضافة Jellyfin / Xtream / M3U','primary',()=>go('settings'))
   );
   content.append(topBar);
 
   if(!customItems.length){
+    const previewChips=el('div','chips');
+    order.slice(1,10).forEach(cat=>{
+      const b=button(cat,'chip',()=>go('settings'));
+      previewChips.append(b);
+    });
+    content.append(previewChips);
     content.append(empty(
-      isSeries?'لا توجد مسلسلات حاليًا':'لا توجد أفلام حاليًا',
-      isSeries
-        ?'أضف اشتراك Xtream Codes أو رابط M3U من الإعدادات لعرض مكتبة المسلسلات الخاصة بك.'
-        :'أضف اشتراك Xtream Codes أو رابط M3U من الإعدادات لعرض مكتبة الأفلام الخاصة بك.',
+      isSeries?'لا توجد مسلسلات مضافة حاليًا':'لا توجد أفلام مضافة حاليًا',
+      'اربط سيرفر Jellyfin المجاني الخاص بك، أو أضف اشتراك Xtream Codes أو رابط M3U من الإعدادات ليتم تصنيف مكتبتك تلقائيًا في الأقسام أعلاه.',
       ()=>go('settings'),
-      'الانتقال إلى الإعدادات'
+      'إضافة مصدر من الإعدادات'
     ));
     return;
   }
@@ -446,24 +540,36 @@ function vodPage(content,isSeries){
   searchBar.append(inp);
   content.append(searchBar);
 
-  const cats=['الكل',...Array.from(new Set(customItems.map(x=>x.category).filter(Boolean)))];
+  const counts=new Map();
+  for(const item of customItems)counts.set(item.category,(counts.get(item.category)||0)+1);
+  const sortedCats=Array.from(counts.keys()).sort((a,b)=>{
+    const ia=order.indexOf(a), ib=order.indexOf(b);
+    if(ia>=0&&ib>=0)return ia-ib;
+    if(ia>=0)return -1;if(ib>=0)return 1;
+    return (counts.get(b)||0)-(counts.get(a)||0)||a.localeCompare(b,'ar');
+  });
+  const cats=['الكل','أحدث الإضافات',...sortedCats];
   const selectedCat=cats.includes(activeCat)?activeCat:'الكل';
-  if(cats.length>2){
-    const chipRow=el('div','chips');
-    cats.forEach(cat=>{
-      chipRow.append(button(cat,'chip'+(selectedCat===cat?' active':''),()=>{
-        if(isSeries)state.seriesCat=cat;else state.movieCat=cat;
-        state.limit=60;render(false);
-      }));
-    });
-    content.append(chipRow);
-  }
+  const chipRow=el('div','chips');
+  cats.forEach(cat=>{
+    const cnt=cat==='الكل'?customItems.length:(cat==='أحدث الإضافات'?Math.min(customItems.length,30):(counts.get(cat)||0));
+    chipRow.append(button(`${cat} (${cnt})`,'chip'+(selectedCat===cat?' active':''),()=>{
+      if(isSeries)state.seriesCat=cat;else state.movieCat=cat;
+      state.limit=60;render(false);
+    }));
+  });
+  content.append(chipRow);
 
   const body=el('div');content.append(body);
   function drawVod(){
     body.replaceChildren();
     const q=Playlist.norm(isSeries?state.seriesQuery:state.movieQuery);
-    let pool=selectedCat==='الكل'?customItems:customItems.filter(x=>x.category===selectedCat);
+    let pool=customItems;
+    if(selectedCat==='أحدث الإضافات'){
+      pool=[...customItems].sort((a,b)=>String(b.addedAt||b.year||'').localeCompare(String(a.addedAt||a.year||'')));
+    }else if(selectedCat!=='الكل'){
+      pool=customItems.filter(x=>x.category===selectedCat);
+    }
     if(q)pool=pool.filter(c=>Playlist.norm(c.title+' '+c.category+' '+(c.year||'')).includes(q));
     body.append(section(q?(isSeries?'نتائج البحث في المسلسلات':'نتائج البحث في الأفلام'):selectedCat,pool.length+' عنصر'));
     if(!pool.length){body.append(empty('لا توجد نتائج','جرّب كلمة بحث أخرى.'));return;}
@@ -774,14 +880,17 @@ function closeDialog(){
 }
 
 function details(ch,queueList=null,queueIdx=0){
+  const isVodItem=ch.type==='movie';
   const qCount=ch.urls?.length||1;
-  const sub=[ch.category,qCount>1?`${qCount} جودات / مصادر متاحة`:(ch.qualities?.[0]||'بث مباشر'),ch.source].filter(Boolean).join(' • ');
+  const sub=[ch.category,ch.year||'',ch.rating?'★ '+ch.rating:'',qCount>1?`${qCount} جودات / مصادر متاحة`:(ch.qualities?.[0]||'بث مباشر'),ch.source].filter(Boolean).join(' • ');
   const d=openDialog(ch.title,sub);
   if(ch.logo){const preview=el('div','dialog-poster');logo(preview,ch);d.prepend(preview);}
+  const plotNode=ch.plot?el('p','series-plot',ch.plot):null;
+  if(plotNode)d.append(plotNode);
   const ac=el('div','actions');
   (ch.urls||[]).forEach((_,i)=>{
     const qLabel=ch.qualities?.[i]||(i?`مصدر ${i+1}`:'تلقائي');
-    ac.append(button(`▶ تشغيل (${qLabel})`,i===0?'primary':'secondary',()=>play(ch,i,queueList,queueIdx,false)));
+    ac.append(button(`▶ تشغيل (${qLabel})`,i===0?'primary':'secondary',()=>play(ch,i,queueList,queueIdx,isVodItem)));
   });
   const fav=button(state.favorites.has(ch.id)?'إزالة من المفضلة':'♡ إضافة للمفضلة','secondary',()=>{
     toggleFavorite(ch);closeDialog();render(false);
@@ -798,12 +907,20 @@ function details(ch,queueList=null,queueIdx=0){
   }
   ac.append(button('رجوع','secondary',closeDialog));
   d.append(ac);ac.querySelector('button')?.focus();
+  if(isVodItem&&state.tmdbKey&&(!ch.plot||!ch.logo)){
+    fetchTmdbMeta(ch.title,false).then(meta=>{
+      if(!meta||!d.isConnected)return;
+      if(meta.poster&&!ch.logo){const preview=el('div','dialog-poster');logo(preview,{...ch,logo:meta.poster});d.prepend(preview);}
+      if(meta.plot&&!plotNode){d.insertBefore(el('p','series-plot',meta.plot),ac);}
+    });
+  }
 }
 
 async function openSeries(ser){
-  const d=openDialog(ser.title,[ser.category,ser.source,ser.rating?'★ '+ser.rating:''].filter(Boolean).join(' • '));
+  const d=openDialog(ser.title,[ser.category,ser.year||'',ser.source,ser.rating?'★ '+ser.rating:''].filter(Boolean).join(' • '));
   d.classList.add('dialog-wide');
-  if(ser.plot)d.append(el('p','series-plot',ser.plot));
+  const plotEl=ser.plot?el('p','series-plot',ser.plot):null;
+  if(plotEl)d.append(plotEl);
   const body=el('div','series-body');d.append(body);
   const foot=el('div','actions');
   const fav=button(state.favorites.has(ser.id)?'إزالة من المفضلة':'♡ إضافة للمفضلة','secondary',()=>{
@@ -812,8 +929,33 @@ async function openSeries(ser){
   });
   foot.append(fav,button('رجوع','secondary',closeDialog));d.append(foot);
 
+  if(state.tmdbKey&&(!ser.plot||!ser.logo)){
+    fetchTmdbMeta(ser.title,true).then(meta=>{
+      if(!meta||!d.isConnected)return;
+      if(meta.plot&&!plotEl)d.insertBefore(el('p','series-plot',meta.plot),body);
+    });
+  }
+
   let seasons=ser.seasons||null;
-  if(ser.type==='xtream_series'){
+  if(ser.type==='jellyfin_series'){
+    body.append(el('p','','جاري تحميل المواسم والحلقات من Jellyfin...'));
+    const src=state.sources.find(s=>s.id===ser.jellyfinSourceId);
+    if(!src){body.replaceChildren(el('p','','لم يتم العثور على مصدر Jellyfin.'));return;}
+    try{
+      const base=xtreamBase(src.server), key=encodeURIComponent(src.apiKey);
+      const data=await requestJson(`${base}/Shows/${encodeURIComponent(ser.seriesId)}/Episodes?Fields=Overview&api_key=${key}`);
+      seasons={};
+      for(const ep of (Array.isArray(data?.Items)?data.Items:[])){
+        const sn=String(ep.ParentIndexNumber||1);
+        if(!seasons[sn])seasons[sn]=[];
+        seasons[sn].push({
+          id:'jfep_'+ep.Id,title:ep.Name||`الحلقة ${ep.IndexNumber||''}`,
+          episode:parseInt(ep.IndexNumber,10)||0,season:parseInt(sn,10)||1,
+          urls:[`${base}/Videos/${encodeURIComponent(ep.Id)}/stream?static=true&api_key=${key}`],qualities:['VOD']
+        });
+      }
+    }catch(_){body.replaceChildren(el('p','','تعذر تحميل الحلقات من سيرفر Jellyfin.'));return;}
+  }else if(ser.type==='xtream_series'){
     body.append(el('p','','جاري تحميل المواسم والحلقات...'));
     const src=state.sources.find(s=>s.id===ser.xtreamSourceId);
     if(!src){body.replaceChildren(el('p','','لم يتم العثور على مصدر الاشتراك.'));return;}
@@ -871,19 +1013,25 @@ function settings(content){
   );
   syncPanel.append(syncActions);content.append(syncPanel);
 
-  content.append(section('إضافة اشتراكك أو قوائمك الخاصة','يدعم Xtream Codes وروابط M3U المتجددة'));
+  content.append(section('إضافة مصادرك ومكتبتك الخاصة','يدعم Jellyfin (مجاني) و Xtream Codes وروابط M3U'));
   const customPanel=el('div','panel');
   const addActions=el('div','actions');
-  addActions.append(button('+ إضافة اشتراك Xtream Codes','primary',addXtreamSource),button('+ إضافة رابط M3U','secondary',addM3uSource));
+  addActions.append(
+    button('+ إضافة سيرفر Jellyfin (مجاني)','primary',addJellyfinSource),
+    button('+ إضافة اشتراك Xtream Codes','secondary',addXtreamSource),
+    button('+ إضافة رابط M3U','secondary',addM3uSource)
+  );
   customPanel.append(addActions);
   if(state.sources.length){
     for(const src of state.sources){
       const key=sourceKey(src), cached=state.cache[key];
       const row=el('div','settings-row');
       const info=el('div');
+      const badge=src.kind==='xtream'?' (Xtream Codes)':(src.kind==='jellyfin'?' (Jellyfin)':' (M3U)');
+      const subTxt=src.kind==='xtream'?`${src.server} • المستخدم: ${src.username}`:(src.kind==='jellyfin'?src.server:src.url);
       info.append(
-        el('b','',src.name+(src.kind==='xtream'?' (Xtream Codes)':' (M3U)')),
-        el('small','',src.kind==='xtream'?`${src.server} • المستخدم: ${src.username}`:src.url),
+        el('b','',src.name+badge),
+        el('small','',subTxt),
         el('small','',cached?.time?`آخر تحديث: ${new Date(cached.time).toLocaleString('ar-EG')} • ${cached.channels.length} عنصر`:'لم يتم التحميل بعد')
       );
       row.append(info,button('حذف','secondary',async()=>{
@@ -892,8 +1040,20 @@ function settings(content){
       }));
       customPanel.append(row);
     }
-  }else customPanel.append(el('p','','أضف اشتراك Xtream Codes أو رابط M3U خاص بك لتظهر جميع قنواته ومكتبة أفلامه ومسلسلاته هنا.'));
+  }else customPanel.append(el('p','','اربط سيرفر Jellyfin المجاني على جهازك، أو أضف اشتراك Xtream Codes أو رابط M3U لتظهر قنواتك وأفلامك ومسلسلاتك مصنّفة تلقائيًا.'));
   content.append(customPanel);
+
+  content.append(section('معلومات وبوسترات الأفلام والمسلسلات (TMDB — مجاني)','يعرض البوسترات والوصف بالعربي والتقييمات تلقائيًا'));
+  const tmdbPanel=el('div','panel');
+  const tmdbRow=el('div','settings-row');
+  const tmdbInfo=el('div');
+  tmdbInfo.append(
+    el('b','','مفتاح TMDB API المجاني'),
+    el('small','',state.tmdbKey?'مفعّل ✓ (يتم جلب البوسترات والوصف بالعربي تلقائيًا)':'غير مفعّل — احصل على مفتاح مجاني من themoviedb.org')
+  );
+  tmdbRow.append(tmdbInfo,button(state.tmdbKey?'تعديل / حذف':'إضافة مفتاح TMDB','secondary',configureTmdb));
+  tmdbPanel.append(tmdbRow);
+  content.append(tmdbPanel);
 
   content.append(section('باقات البث المباشر المفتوحة المصدر (iptv-org)','20 باقة عربية ورياضية وعالمية'));
   const builtPanel=el('div','panel');
@@ -951,6 +1111,38 @@ function addXtreamSource(){
     write('sources',state.sources);closeDialog();render(false);sync(true);
   }),button('إلغاء','secondary',closeDialog));
   d.append(ac);name.focus();
+}
+
+function addJellyfinSource(){
+  const d=openDialog('إضافة سيرفر Jellyfin (مجاني)','أدخل رابط سيرفر Jellyfin الشخصي ومفتاح الـ API من لوحة تحكم Jellyfin (Dashboard → API Keys).');
+  const fields=el('div','fields');
+  const name=el('input','focusable');name.placeholder='اسم السيرفر (مثال: مكتبتي المنزلية)';
+  const server=el('input','focusable');server.placeholder='رابط السيرفر (مثال: http://192.168.1.10:8096)';server.dir='ltr';
+  const apiKey=el('input','focusable');apiKey.placeholder='مفتاح API Key';apiKey.type='password';apiKey.dir='ltr';
+  fields.append(name,server,apiKey);d.append(fields);
+  const ac=el('div','actions');
+  ac.append(button('حفظ وجلب المكتبة','primary',()=>{
+    const srv=Playlist.safeUrl(server.value.trim());
+    if(!srv||!name.value.trim()||!apiKey.value.trim()){toast('أكمل جميع الحقول برابط سيرفر صالح');return;}
+    if(state.sources.length>=15){toast('الحد الأقصى 15 مصدرًا إضافيًا');return;}
+    state.sources.push({id:'jf_'+Date.now().toString(36),kind:'jellyfin',name:name.value.trim().slice(0,50),server:srv.replace(/\/+$/,''),apiKey:apiKey.value.trim()});
+    write('sources',state.sources);closeDialog();render(false);sync(true);
+  }),button('إلغاء','secondary',closeDialog));
+  d.append(ac);name.focus();
+}
+
+function configureTmdb(){
+  const d=openDialog('مفتاح TMDB API (مجاني)','الصق مفتاح API المجاني من themoviedb.org (Settings → API) لعرض بوسترات عالية الجودة ووصف بالعربي تلقائيًا، أو اتركه فارغًا لإيقافه.');
+  const fields=el('div','fields');
+  const inp=el('input','focusable');inp.placeholder='TMDB API Key (v3)';inp.dir='ltr';inp.value=state.tmdbKey||'';
+  fields.append(inp);d.append(fields);
+  const ac=el('div','actions');
+  ac.append(button('حفظ','primary',()=>{
+    state.tmdbKey=inp.value.trim();state.tmdbCache={};
+    write('tmdbKey',state.tmdbKey);closeDialog();render(false);
+    toast(state.tmdbKey?'تم تفعيل TMDB بنجاح':'تم إزالة مفتاح TMDB');
+  }),button('إلغاء','secondary',closeDialog));
+  d.append(ac);inp.focus();
 }
 
 /* ==================== 8. NAVIGATION & KEYBOARD ==================== */
