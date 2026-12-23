@@ -19,7 +19,18 @@ const BUILTIN_SOURCES=[
   {id:'news',name:'قنوات الأخبار – iptv-org',url:'https://iptv-org.github.io/iptv/categories/news.m3u',kind:'m3u',builtin:true},
   {id:'religious',name:'قنوات القرآن والإسلاميات – iptv-org',url:'https://iptv-org.github.io/iptv/categories/religious.m3u',kind:'m3u',builtin:true},
   {id:'doc',name:'قنوات الوثائقيات – iptv-org',url:'https://iptv-org.github.io/iptv/categories/documentary.m3u',kind:'m3u',builtin:true},
-  {id:'music',name:'قنوات الموسيقى – iptv-org',url:'https://iptv-org.github.io/iptv/categories/music.m3u',kind:'m3u',builtin:true}
+  {id:'music',name:'قنوات الموسيقى – iptv-org',url:'https://iptv-org.github.io/iptv/categories/music.m3u',kind:'m3u',builtin:true},
+  {id:'ft_eg',name:'مصر (بث مباشر مستقر) – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_egypt.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_sa',name:'السعودية (بث مباشر مستقر) – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_saudi_arabia.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_ae',name:'الإمارات (بث مباشر مستقر) – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_united_arab_emirates.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_qa',name:'قطر (بث مباشر مستقر) – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_qatar.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_lb',name:'لبنان (بث مباشر مستقر) – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_lebanon.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_iq',name:'العراق (بث مباشر مستقر) – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_iraq.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_news_ar',name:'أخبار عربية – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_news_ar.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_movies',name:'قنوات أفلام FAST عالمية – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_movies.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_usa_vod',name:'قنوات أفلام وترفيه USA – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa_vod.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_uk',name:'باقة بريطانيا UK – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_uk.m3u8',kind:'m3u',builtin:true},
+  {id:'ft_usa',name:'باقة أمريكا USA – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa.m3u8',kind:'m3u',builtin:true}
 ];
 
 const BOUQUET_ORDER=[
@@ -1191,7 +1202,7 @@ function settings(content){
   tmdbPanel.append(tmdbRow);
   content.append(tmdbPanel);
 
-  content.append(section('باقات البث المباشر المفتوحة المصدر (iptv-org)','20 باقة عربية ورياضية وعالمية'));
+  content.append(section('باقات البث المباشر المفتوحة (iptv-org + Free-TV)','31 باقة عربية ورياضية وعالمية مجانية'));
   const builtPanel=el('div','panel');
   for(const src of BUILTIN_SOURCES){
     const enabled=!state.disabledBuiltins.has(src.id), cached=state.cache[src.url];
