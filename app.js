@@ -28,7 +28,6 @@ const BUILTIN_SOURCES=[
   {id:'ft_iq',name:'العراق (بث مباشر مستقر) – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_iraq.m3u8',kind:'m3u',builtin:true},
   {id:'ft_news_ar',name:'أخبار عربية – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_news_ar.m3u8',kind:'m3u',builtin:true},
   {id:'ft_movies',name:'قنوات أفلام FAST عالمية – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_zz_movies.m3u8',kind:'m3u',builtin:true},
-  {id:'ft_usa_vod',name:'قنوات أفلام وترفيه USA – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa_vod.m3u8',kind:'m3u',builtin:true},
   {id:'ft_uk',name:'باقة بريطانيا UK – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_uk.m3u8',kind:'m3u',builtin:true},
   {id:'ft_usa',name:'باقة أمريكا USA – Free-TV',url:'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlists/playlist_usa.m3u8',kind:'m3u',builtin:true}
 ];
@@ -367,7 +366,6 @@ const SOURCE_MIRRORS={
   ft_iq:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_iraq.m3u8','https://iptv-org.github.io/iptv/countries/iq.m3u'],
   ft_news_ar:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_zz_news_ar.m3u8','https://iptv-org.github.io/iptv/categories/news.m3u'],
   ft_movies:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_zz_movies.m3u8','https://iptv-org.github.io/iptv/categories/movies.m3u'],
-  ft_usa_vod:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_usa_vod.m3u8'],
   ft_uk:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_uk.m3u8','https://iptv-org.github.io/iptv/countries/uk.m3u'],
   ft_usa:['https://cdn.jsdelivr.net/gh/Free-TV/IPTV@master/playlists/playlist_usa.m3u8','https://iptv-org.github.io/iptv/countries/us.m3u']
 };
@@ -482,8 +480,8 @@ function toggleFavorite(ch){
 }
 
 function liveChannelsAll(){return state.channels.filter(c=>!['movie','series','xtream_series','jellyfin_series'].includes(c.type));}
-function allVodMovies(){return state.channels.filter(c=>c.type==='movie');}
-function allVodSeries(){return state.seriesList;}
+function allVodMovies(){return state.channels.filter(c=>c.type==='movie'||c.type==='movies');}
+function allVodSeries(){return [...state.seriesList,...state.channels.filter(c=>c.type==='serieslive')];}
 
 function card(ch,opts={}){
   const {posterMode=false,num=0,queueList=null,queueIdx=0}=opts;
@@ -1304,7 +1302,7 @@ function settings(content){
   tmdbPanel.append(tmdbRow);
   content.append(tmdbPanel);
 
-  content.append(section('باقات البث المباشر المفتوحة (iptv-org + Free-TV)','31 باقة عربية ورياضية وعالمية مجانية'));
+  content.append(section('باقات البث المباشر المفتوحة (iptv-org + Free-TV)','30 باقة عربية ورياضية وعالمية مجانية'));
   const builtPanel=el('div','panel');
   for(const src of BUILTIN_SOURCES){
     const enabled=!state.disabledBuiltins.has(src.id), cached=state.cache[src.url];
