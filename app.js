@@ -45,6 +45,8 @@ const SAFE_FILTER='AND format:"MPEG4" AND NOT title:(sex OR porn OR xxx OR eroti
 const VOD_MOVIE_CATS=[
   {id:'newest',label:'أحدث الإضافات',sort:'addeddate desc',q:`mediatype:movies AND collection:feature_films ${SAFE_FILTER}`},
   {id:'arabic',label:'أفلام عربية',sort:'downloads desc',q:`mediatype:movies AND (subject:"Egyptian cinema" OR subject:"Arabic film" OR subject:"Arabic movie" OR title:"فيلم") ${SAFE_FILTER}`},
+  {id:'ar_rare',label:'أفلام مصرية وعربية نادرة',sort:'year asc',q:`mediatype:movies AND (subject:"Egyptian cinema" OR subject:"Egypt" OR subject:"Arabic" OR title:"فيلم") AND (subject:classic OR subject:vintage OR subject:archive OR year:[1920 TO 1995]) ${SAFE_FILTER}`},
+  {id:'archival_docs',label:'وثائقيات وتقارير تاريخية نادرة',sort:'downloads desc',q:`mediatype:movies AND (subject:documentary OR subject:history OR subject:"human rights" OR title:"وثائقي") AND (subject:archive OR subject:"middle east" OR subject:arab OR subject:syria OR subject:egypt OR title:"وثائقي") ${SAFE_FILTER}`},
   {id:'action',label:'أكشن ومغامرة',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND (subject:action OR subject:adventure OR subject:war OR subject:western) ${SAFE_FILTER}`},
   {id:'drama',label:'دراما',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND subject:drama ${SAFE_FILTER}`},
   {id:'comedy',label:'كوميدي',sort:'downloads desc',q:`mediatype:movies AND collection:feature_films AND subject:comedy ${SAFE_FILTER}`},
