@@ -1,4 +1,4 @@
-const CACHE_NAME = 'alsalahy-tv-web-v16';
+const CACHE_NAME = 'alsalahy-tv-web-v17';
 const ASSETS = [
   './',
   './index.html',
